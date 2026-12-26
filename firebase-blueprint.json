@@ -1,0 +1,235 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated ReelNova creator profile and preferences stored privately under the user's UID.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Creator display name (1 to 80 characters)."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional Google account email (PII, owner-only)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional Google profile photo URL."
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["en", "bn", "hi"],
+          "description": "UI and AI default language code."
+        },
+        "defaultExportQuality": {
+          "type": "string",
+          "enum": ["1080p", "4K"],
+          "description": "Default export resolution preference."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "preferredLanguage",
+        "defaultExportQuality",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CreativeProject": {
+      "title": "CreativeProject",
+      "description": "Cloud-synced AI video or photo editing project with captions, hashtags, music, voiceover script, and analytics counters.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Project title (1 to 120 characters)."
+        },
+        "mediaType": {
+          "type": "string",
+          "enum": ["PHOTO", "VIDEO"],
+          "description": "Source media type."
+        },
+        "effectPreset": {
+          "type": "string",
+          "description": "Selected visual filter preset ID."
+        },
+        "brightness": {
+          "type": "number",
+          "description": "Brightness adjustment (-100 to 100)."
+        },
+        "contrast": {
+          "type": "number",
+          "description": "Contrast multiplier (0 to 3)."
+        },
+        "saturation": {
+          "type": "number",
+          "description": "Saturation multiplier (0 to 3)."
+        },
+        "vignette": {
+          "type": "number",
+          "description": "Vignette strength (0 to 1)."
+        },
+        "caption": {
+          "type": "string",
+          "description": "AI or user-edited social media caption."
+        },
+        "hashtags": {
+          "type": "array",
+          "description": "Up to 20 hashtags."
+        },
+        "musicTrackName": {
+          "type": "string",
+          "description": "Selected trending music track name."
+        },
+        "musicVibe": {
+          "type": "string",
+          "description": "Music mood/BPM tag."
+        },
+        "voiceoverScript": {
+          "type": "string",
+          "description": "AI-generated or user voiceover script."
+        },
+        "hasVoiceover": {
+          "type": "boolean",
+          "description": "Whether a recorded voiceover clip is attached."
+        },
+        "exportQuality": {
+          "type": "string",
+          "enum": ["1080p", "4K"],
+          "description": "Export resolution target."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "bn", "hi"],
+          "description": "Content language code."
+        },
+        "sharedPlatforms": {
+          "type": "array",
+          "description": "Social platforms this project was shared to."
+        },
+        "viewsCount": {
+          "type": "integer",
+          "description": "Tracked view count (>= 0)."
+        },
+        "likesCount": {
+          "type": "integer",
+          "description": "Tracked likes count (>= 0)."
+        },
+        "sharesCount": {
+          "type": "integer",
+          "description": "Tracked share count (>= 0)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["DRAFT", "EXPORTED", "SHARED"],
+          "description": "Project workflow status."
+        },
+        "aiSummary": {
+          "type": "string",
+          "description": "Short AI editing summary and pacing notes."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "mediaType",
+        "effectPreset",
+        "brightness",
+        "contrast",
+        "saturation",
+        "vignette",
+        "caption",
+        "hashtags",
+        "musicTrackName",
+        "musicVibe",
+        "voiceoverScript",
+        "hasVoiceover",
+        "exportQuality",
+        "language",
+        "sharedPlatforms",
+        "viewsCount",
+        "likesCount",
+        "sharesCount",
+        "status",
+        "aiSummary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AssistantMessage": {
+      "title": "AssistantMessage",
+      "description": "A single message turn in the user's cloud-synced Nova AI creator assistant chat.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "model"],
+          "description": "Message speaker role."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message body (1 to 4000 characters)."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "bn", "hi"],
+          "description": "Language code for the turn."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "role", "text", "language", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private creator profile document isolated per authenticated UID."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/CreativeProject" },
+      "description": "Cloud-synced AI video and photo editing projects scoped to the owning user."
+    },
+    "/users/{userId}/assistantMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/AssistantMessage" },
+      "description": "Cloud-synced Nova AI assistant conversation messages scoped to the owning user."
+    }
+  }
+}

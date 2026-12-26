@@ -1,0 +1,203 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidLanguage(lang) {
+      return lang is string && lang in ['en', 'bn', 'hi'];
+    }
+
+    function isValidQuality(quality) {
+      return quality is string && quality in ['1080p', '4K'];
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             isValidLanguage(data.preferredLanguage) &&
+             isValidQuality(data.defaultExportQuality) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.mediaType is string && data.mediaType in ['PHOTO', 'VIDEO'] &&
+             data.effectPreset is string && data.effectPreset.size() >= 1 && data.effectPreset.size() <= 40 &&
+             data.brightness is number && data.brightness >= -100 && data.brightness <= 100 &&
+             data.contrast is number && data.contrast >= 0 && data.contrast <= 3 &&
+             data.saturation is number && data.saturation >= 0 && data.saturation <= 3 &&
+             data.vignette is number && data.vignette >= 0 && data.vignette <= 1 &&
+             data.caption is string && data.caption.size() <= 1000 &&
+             data.hashtags is list && data.hashtags.size() <= 20 &&
+             (data.hashtags.size() == 0 || data.hashtags[0] is string) &&
+             data.musicTrackName is string && data.musicTrackName.size() <= 100 &&
+             data.musicVibe is string && data.musicVibe.size() <= 60 &&
+             data.voiceoverScript is string && data.voiceoverScript.size() <= 1200 &&
+             data.hasVoiceover is bool &&
+             isValidQuality(data.exportQuality) &&
+             isValidLanguage(data.language) &&
+             data.sharedPlatforms is list && data.sharedPlatforms.size() <= 10 &&
+             (data.sharedPlatforms.size() == 0 || data.sharedPlatforms[0] is string) &&
+             data.viewsCount is int && data.viewsCount >= 0 && data.viewsCount <= 1000000000 &&
+             data.likesCount is int && data.likesCount >= 0 && data.likesCount <= 1000000000 &&
+             data.sharesCount is int && data.sharesCount >= 0 && data.sharesCount <= 1000000000 &&
+             data.status is string && data.status in ['DRAFT', 'EXPORTED', 'SHARED'] &&
+             data.aiSummary is string && data.aiSummary.size() <= 600 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidAssistantMessage(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.role is string && data.role in ['user', 'model'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 4000 &&
+             isValidLanguage(data.language) &&
+             data.createdAt is timestamp;
+    }
+
+    // --- User Profile (Private PII isolated to owner) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'preferredLanguage',
+                         'defaultExportQuality', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'photoUrl',
+                         'preferredLanguage', 'defaultExportQuality',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'email', 'photoUrl',
+                         'preferredLanguage', 'defaultExportQuality', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- Cloud-Synced Video & Photo Editing Projects ---
+      match /projects/{projectId} {
+        allow get: if isOwner(userId) && isValidId(projectId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(projectId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'mediaType', 'effectPreset',
+                           'brightness', 'contrast', 'saturation', 'vignette',
+                           'caption', 'hashtags', 'musicTrackName', 'musicVibe',
+                           'voiceoverScript', 'hasVoiceover', 'exportQuality',
+                           'language', 'sharedPlatforms', 'viewsCount',
+                           'likesCount', 'sharesCount', 'status', 'aiSummary',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'mediaType', 'effectPreset',
+                           'brightness', 'contrast', 'saturation', 'vignette',
+                           'caption', 'hashtags', 'musicTrackName', 'musicVibe',
+                           'voiceoverScript', 'hasVoiceover', 'exportQuality',
+                           'language', 'sharedPlatforms', 'viewsCount',
+                           'likesCount', 'sharesCount', 'status', 'aiSummary',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt <= request.time &&
+                         incoming().updatedAt <= request.time &&
+                         isValidProject(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(projectId) &&
+                         isValidProject(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt <= request.time &&
+                         (
+                           // Action 1: Edit project creative settings / AI output
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'effectPreset', 'brightness', 'contrast',
+                             'saturation', 'vignette', 'caption', 'hashtags',
+                             'musicTrackName', 'musicVibe', 'voiceoverScript',
+                             'hasVoiceover', 'exportQuality', 'language',
+                             'status', 'aiSummary', 'updatedAt'
+                           ]) ||
+                           // Action 2: Record social share event
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'sharedPlatforms', 'sharesCount', 'status', 'updatedAt'
+                           ]) ||
+                           // Action 3: Log analytics metrics update
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'viewsCount', 'likesCount', 'sharesCount', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(projectId);
+      }
+
+      // --- Cloud-Synced Nova AI Assistant Messages ---
+      match /assistantMessages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(messageId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'role', 'text', 'language', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'role', 'text', 'language', 'createdAt'
+                         ]) &&
+                         incoming().createdAt <= request.time &&
+                         isValidAssistantMessage(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(messageId);
+      }
+    }
+  }
+}

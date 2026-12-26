@@ -1,0 +1,6 @@
+{
+  "name": "ReelNova",
+  "description": "Automatic AI video and photo editor with smart effects, trending music, voiceovers, captions, hashtags, real-time analytics, and cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

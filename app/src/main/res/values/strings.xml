@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">ReelNova</string>
+    <string name="cd_app_logo">ReelNova studio logo</string>
+    <string name="cd_auth_hero">Creative studio film frames and waveforms</string>
+    <string name="cd_studio_banner">AI editing timeline banner</string>
+    <string name="cd_template_cinematic">Neon night city template preview</string>
+    <string name="cd_template_golden">Golden hour coast template preview</string>
+    <string name="cd_media_preview">Selected photo or video preview</string>
+    <string name="cd_back">Go back</string>
+    <string name="cd_settings">Open settings</string>
+    <string name="cd_send">Send message</string>
+    <string name="cd_copy">Copy text</string>
+    <string name="cd_delete">Delete item</string>
+    <string name="cd_play_pause">Play or pause preview</string>
+    <string name="cd_record_voiceover">Record voiceover</string>
+    <string name="cd_read_script">Read script aloud</string>
+    <string name="cd_share">Share creation</string>
+</resources>

@@ -1,0 +1,1120 @@
+package com.example.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.widget.VideoView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import com.example.R
+import com.example.core.AppLanguage
+import com.example.core.stringsFor
+import com.example.data.EffectPreset
+import com.example.data.SocialPlatform
+import com.example.data.TRENDING_TRACKS
+import com.example.media.MediaProcessor
+import com.example.media.MusicPreviewPlayer
+import com.example.media.ScriptTtsPlayer
+import com.example.media.VoiceoverRecorder
+import com.example.ui.theme.CyberMint
+import com.example.ui.theme.ElectricCoral
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.StudioAmber
+import com.example.ui.theme.StudioOutlineSubtle
+import com.example.ui.theme.StudioSurface
+import com.example.ui.theme.StudioSurfaceHigh
+import com.example.ui.theme.StudioViolet
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.launch
+
+private enum class EditorToolTab { EFFECTS, CAPTION, MUSIC, VOICE }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun EditorScreen(
+    state: EditorDraftState,
+    language: AppLanguage,
+    onPickPhoto: () -> Unit,
+    onPickVideo: () -> Unit,
+    onAiAutoEdit: () -> Unit,
+    onClearAiError: () -> Unit,
+    onSelectPreset: (EffectPreset) -> Unit,
+    onTitleChange: (String) -> Unit,
+    onGoalChange: (String) -> Unit,
+    onBrightnessChange: (Float) -> Unit,
+    onContrastChange: (Float) -> Unit,
+    onSaturationChange: (Float) -> Unit,
+    onVignetteChange: (Float) -> Unit,
+    onOverlayCaptionToggle: (Boolean) -> Unit,
+    onCaptionChange: (String) -> Unit,
+    onHashtagsRawChange: (String) -> Unit,
+    onSelectTrack: (String, String, String) -> Unit,
+    onSelectCustomAudio: (android.net.Uri, String) -> Unit,
+    onVoiceoverScriptChange: (String) -> Unit,
+    onVoiceoverRecorded: (Boolean) -> Unit,
+    onExportQualityChange: (String) -> Unit,
+    onSaveToCloud: () -> Unit,
+    onSetExporting: (Boolean) -> Unit,
+    onSetLastExportedUri: (android.net.Uri?) -> Unit,
+    onRecordShare: (String) -> Unit,
+    onShowMessage: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val strings = stringsFor(language)
+
+    var activeTab by remember { mutableStateOf(EditorToolTab.EFFECTS) }
+    var hashtagsInput by remember(state.hashtags) {
+        mutableStateOf(state.hashtags.joinToString(" "))
+    }
+    var showVideoPlayer by remember(state.mediaUri) { mutableStateOf(false) }
+
+    // Audio engines lifecycle-scoped to EditorScreen
+    val musicPlayer = remember(context) { MusicPreviewPlayer(context) }
+    val voiceRecorder = remember(context) { VoiceoverRecorder(context) }
+    val ttsPlayer = remember(context) { ScriptTtsPlayer(context) }
+
+    var playingTrackId by remember { mutableStateOf<String?>(null) }
+    var isRecordingVoice by remember { mutableStateOf(false) }
+    var isPlayingVoice by remember { mutableStateOf(false) }
+    val waveLevels = remember { mutableStateListOf<Float>().apply { repeat(28) { add(0.14f) } } }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            musicPlayer.stop()
+            voiceRecorder.release()
+            ttsPlayer.release()
+        }
+    }
+
+    val audioPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "Custom Track"
+            onSelectCustomAudio(uri, name)
+            musicPlayer.playLocalAudio(uri)
+            playingTrackId = "local"
+            onShowMessage("Added audio: $name")
+        }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            voiceRecorder.startRecording(scope) { amp ->
+                if (waveLevels.size >= 28) waveLevels.removeAt(0)
+                waveLevels.add(amp)
+            }.onSuccess {
+                isRecordingVoice = true
+            }.onFailure {
+                onShowMessage("Could not start microphone recording.")
+            }
+        } else {
+            onShowMessage("Microphone permission is needed to record voiceover.")
+        }
+    }
+
+    val composeColorFilter = remember(
+        state.effectPreset,
+        state.brightness,
+        state.contrast,
+        state.saturation
+    ) {
+        val androidMatrix = MediaProcessor.buildAndroidColorMatrix(
+            preset = state.effectPreset,
+            brightness = state.brightness,
+            contrast = state.contrast,
+            saturation = state.saturation
+        )
+        ColorFilter.colorMatrix(ColorMatrix(androidMatrix.array))
+    }
+
+    fun exportMedia(onComplete: (android.net.Uri?) -> Unit = {}) {
+        val bmp = state.previewBitmap
+        if (state.mediaType == "VIDEO" && state.mediaUri != null && bmp == null) {
+            onComplete(state.mediaUri)
+            return
+        }
+        if (bmp == null) {
+            onShowMessage("Pick a photo or video first.")
+            return
+        }
+        scope.launch {
+            onSetExporting(true)
+            val result = MediaProcessor.renderAndSaveEditedImage(
+                context = context,
+                source = bmp,
+                preset = state.effectPreset,
+                brightness = state.brightness,
+                contrast = state.contrast,
+                saturation = state.saturation,
+                vignette = state.vignette,
+                overlayCaption = if (state.overlayCaptionEnabled) state.caption else "",
+                quality = state.exportQuality,
+                title = state.title
+            )
+            onSetExporting(false)
+            result.onSuccess { uri ->
+                onSetLastExportedUri(uri)
+                onSaveToCloud()
+                onShowMessage(strings.savedToGallery)
+                onComplete(if (state.mediaType == "VIDEO" && state.mediaUri != null) state.mediaUri else uri)
+            }.onFailure { err ->
+                onShowMessage(err.localizedMessage ?: "Export failed.")
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 760.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Top bar: Title + Media Picker + Cloud Save
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = state.title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        IconButton(onClick = onPickPhoto, modifier = Modifier.testTag("editor_pick_photo")) {
+                            Icon(Icons.Rounded.Image, contentDescription = strings.pickPhoto, tint = TextSecondary)
+                        }
+                        IconButton(onClick = onPickVideo, modifier = Modifier.testTag("editor_pick_video")) {
+                            Icon(Icons.Rounded.VideoLibrary, contentDescription = strings.pickVideo, tint = TextSecondary)
+                        }
+                        IconButton(
+                            onClick = {
+                                onSaveToCloud()
+                                onShowMessage(strings.projectSaved)
+                            },
+                            modifier = Modifier.testTag("editor_save_cloud")
+                        ) {
+                            Icon(Icons.Rounded.CloudUpload, contentDescription = strings.saveProject, tint = CyberMint)
+                        }
+                    }
+                }
+            }
+
+            // Live Edited Preview Canvas
+            item {
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = StudioSurface,
+                    border = BorderStroke(1.dp, StudioOutlineSubtle),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(4f / 4.2f)
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (showVideoPlayer && state.mediaType == "VIDEO" && state.mediaUri != null) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    VideoView(ctx).apply {
+                                        setVideoURI(state.mediaUri)
+                                        setOnPreparedListener { mp ->
+                                            mp.isLooping = true
+                                            start()
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else if (state.previewBitmap != null) {
+                            Image(
+                                bitmap = state.previewBitmap.asImageBitmap(),
+                                contentDescription = stringResource(R.string.cd_media_preview),
+                                colorFilter = composeColorFilter,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            // Live Vignette Layer
+                            if (state.vignette > 0.02f) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    drawRect(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                Color.Transparent,
+                                                Color.Black.copy(alpha = state.vignette.coerceIn(0f, 1f) * 0.78f)
+                                            ),
+                                            center = Offset(size.width / 2f, size.height / 2f),
+                                            radius = size.maxDimension * 0.68f
+                                        )
+                                    )
+                                }
+                            }
+                            // Optional Live Caption Overlay
+                            if (state.overlayCaptionEnabled && state.caption.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = ObsidianBg.copy(alpha = 0.68f),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(horizontal = 18.dp, vertical = 22.dp)
+                                ) {
+                                    Text(
+                                        text = state.caption.take(72),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = TextPrimary,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(24.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(Icons.Rounded.Image, contentDescription = null, tint = TextMuted, modifier = Modifier.size(48.dp))
+                                Spacer(Modifier.height(8.dp))
+                                Text(strings.emptyProjectsHint, color = TextSecondary, textAlign = TextAlign.Center)
+                            }
+                        }
+
+                        // Badge overlay: media type + preset + quality
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.65f)) {
+                                Text(
+                                    text = "${state.mediaType} • ${state.exportQuality}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextPrimary,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                            Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.65f)) {
+                                Text(
+                                    text = state.effectPreset.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = state.effectPreset.swatchColor,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        // Video playback toggle when a video URI is loaded
+                        if (state.mediaType == "VIDEO" && state.mediaUri != null) {
+                            Surface(
+                                onClick = { showVideoPlayer = !showVideoPlayer },
+                                shape = CircleShape,
+                                color = ElectricCoral.copy(alpha = 0.9f),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(12.dp)
+                                    .size(48.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (showVideoPlayer) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                        contentDescription = stringResource(R.string.cd_play_pause),
+                                        tint = TextPrimary
+                                    )
+                                }
+                            }
+                        }
+
+                        // AI Editing Shimmer Overlay
+                        if (state.isAiEditing) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(ObsidianBg.copy(alpha = 0.72f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    CircularProgressIndicator(color = ElectricCoral)
+                                    Text(
+                                        text = state.aiStatusText.ifBlank { strings.aiEditing },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = TextPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // AI Auto-Edit Prompt + Magic CTA
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = state.goalPrompt,
+                        onValueChange = onGoalChange,
+                        placeholder = { Text(strings.editGoalPlaceholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ElectricCoral,
+                            unfocusedBorderColor = StudioOutlineSubtle,
+                            focusedContainerColor = StudioSurface,
+                            unfocusedContainerColor = StudioSurface
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("editor_goal_input")
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = onAiAutoEdit,
+                            enabled = !state.isAiEditing,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ElectricCoral,
+                                contentColor = TextPrimary
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(52.dp)
+                                .testTag("ai_auto_edit_button")
+                        ) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (state.isAiEditing) strings.aiEditing else strings.aiAutoEdit,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = { exportMedia() },
+                            enabled = !state.isExporting,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = CyberMint.copy(alpha = 0.2f),
+                                contentColor = CyberMint
+                            ),
+                            modifier = Modifier
+                                .height(52.dp)
+                                .testTag("export_hd_button")
+                        ) {
+                            if (state.isExporting) {
+                                CircularProgressIndicator(Modifier.size(18.dp), color = CyberMint, strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (state.isExporting) "…" else state.exportQuality)
+                        }
+                    }
+
+                    AnimatedVisibility(visible = state.aiErrorMessage != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onClearAiError)
+                        ) {
+                            Text(
+                                text = state.aiErrorMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(visible = state.aiSummary.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = StudioViolet.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, StudioViolet.copy(alpha = 0.4f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = StudioViolet, modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = state.aiSummary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Tool Tab Switcher
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val tabs = listOf(
+                        Triple(EditorToolTab.EFFECTS, strings.effectsTab, Icons.Rounded.Tune),
+                        Triple(EditorToolTab.CAPTION, strings.captionTab, Icons.Rounded.Subtitles),
+                        Triple(EditorToolTab.MUSIC, strings.musicTab, Icons.Rounded.MusicNote),
+                        Triple(EditorToolTab.VOICE, strings.voiceoverTab, Icons.Rounded.Mic),
+                    )
+                    tabs.forEach { (tab, label, icon) ->
+                        val selected = activeTab == tab
+                        Surface(
+                            onClick = { activeTab = tab },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) ElectricCoral.copy(alpha = 0.2f) else StudioSurface,
+                            border = BorderStroke(1.dp, if (selected) ElectricCoral else StudioOutlineSubtle),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("editor_tab_${tab.name.lowercase()}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = if (selected) ElectricCoral else TextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) TextPrimary else TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Active Tool Panel
+            item {
+                when (activeTab) {
+                    EditorToolTab.EFFECTS -> {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = StudioSurface,
+                            border = BorderStroke(1.dp, StudioOutlineSubtle),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(EffectPreset.entries, key = { it.id }) { preset ->
+                                        val selected = state.effectPreset == preset
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = { onSelectPreset(preset) },
+                                            label = { Text(preset.label) },
+                                            leadingIcon = {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(10.dp)
+                                                        .clip(CircleShape)
+                                                        .background(preset.swatchColor)
+                                                )
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = preset.swatchColor.copy(alpha = 0.22f),
+                                                selectedLabelColor = TextPrimary
+                                            ),
+                                            modifier = Modifier.testTag("preset_${preset.id}")
+                                        )
+                                    }
+                                }
+
+                                GradeSlider(strings.brightness, state.brightness, -60f..60f, onBrightnessChange)
+                                GradeSlider(strings.contrast, state.contrast, 0.5f..1.9f, onContrastChange)
+                                GradeSlider(strings.saturation, state.saturation, 0f..2.0f, onSaturationChange)
+                                GradeSlider(strings.vignette, state.vignette, 0f..1.0f, onVignetteChange)
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(strings.exportQualityLabel, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf("1080p", "4K").forEach { q ->
+                                            FilterChip(
+                                                selected = state.exportQuality == q,
+                                                onClick = { onExportQualityChange(q) },
+                                                label = { Text(q) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    EditorToolTab.CAPTION -> {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = StudioSurface,
+                            border = BorderStroke(1.dp, StudioOutlineSubtle),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = state.title,
+                                    onValueChange = onTitleChange,
+                                    label = { Text(strings.projectTitleLabel) },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = state.caption,
+                                    onValueChange = onCaptionChange,
+                                    label = { Text(strings.captionLabel) },
+                                    minLines = 3,
+                                    maxLines = 5,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("editor_caption_input")
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Burn caption onto image", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                                    Switch(
+                                        checked = state.overlayCaptionEnabled,
+                                        onCheckedChange = onOverlayCaptionToggle,
+                                        colors = SwitchDefaults.colors(checkedTrackColor = ElectricCoral)
+                                    )
+                                }
+                                OutlinedTextField(
+                                    value = hashtagsInput,
+                                    onValueChange = {
+                                        hashtagsInput = it
+                                        onHashtagsRawChange(it)
+                                    },
+                                    label = { Text(strings.hashtagsLabel) },
+                                    minLines = 2,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (state.hashtags.isNotEmpty()) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        state.hashtags.take(10).forEach { tag ->
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = StudioViolet.copy(alpha = 0.2f)
+                                            ) {
+                                                Text(
+                                                    text = tag,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = TextPrimary,
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        MediaProcessor.copyToClipboard(context, "ReelNova", state.captionWithTags())
+                                        onShowMessage(strings.copiedMsg)
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("copy_caption_button")
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(strings.copyAll)
+                                }
+                            }
+                        }
+                    }
+
+                    EditorToolTab.MUSIC -> {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = StudioSurface,
+                            border = BorderStroke(1.dp, StudioOutlineSubtle),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { audioPickerLauncher.launch("audio/*") },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("pick_local_audio_button")
+                                ) {
+                                    Icon(Icons.Rounded.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        if (state.customAudioName.isNotBlank()) state.customAudioName
+                                        else strings.musicPickLocal
+                                    )
+                                }
+
+                                TRENDING_TRACKS.forEach { track ->
+                                    val isSelected = state.musicTrackId == track.id
+                                    val isPlaying = playingTrackId == track.id
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (isSelected) ElectricCoral.copy(alpha = 0.14f) else StudioSurfaceHigh,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isSelected) ElectricCoral else Color.Transparent
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                onSelectTrack(track.id, track.title, track.vibe)
+                                            }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            IconButton(
+                                                onClick = {
+                                                    onSelectTrack(track.id, track.title, track.vibe)
+                                                    if (isPlaying) {
+                                                        musicPlayer.stop()
+                                                        playingTrackId = null
+                                                    } else {
+                                                        musicPlayer.playTrack(track, scope)
+                                                        playingTrackId = track.id
+                                                    }
+                                                }
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                                    contentDescription = stringResource(R.string.cd_play_pause),
+                                                    tint = if (isPlaying) CyberMint else ElectricCoral
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(track.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                                                Text(track.vibe, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                            }
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = StudioViolet.copy(alpha = 0.22f)
+                                            ) {
+                                                Text(
+                                                    text = track.energyLabel,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = StudioViolet,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    EditorToolTab.VOICE -> {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = StudioSurface,
+                            border = BorderStroke(1.dp, StudioOutlineSubtle),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                // Live Waveform Canvas
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(64.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(StudioSurfaceHigh)
+                                        .padding(horizontal = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val count = waveLevels.size
+                                        val step = size.width / count.toFloat()
+                                        waveLevels.forEachIndexed { idx, level ->
+                                            val barH = (level * size.height * 0.85f).coerceAtLeast(6f)
+                                            val x = idx * step + step / 2f
+                                            drawLine(
+                                                color = if (isRecordingVoice) ElectricCoral else CyberMint.copy(alpha = 0.6f),
+                                                start = Offset(x, size.height / 2f - barH / 2f),
+                                                end = Offset(x, size.height / 2f + barH / 2f),
+                                                strokeWidth = step * 0.45f
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            if (isRecordingVoice) {
+                                                val file = voiceRecorder.stopRecording()
+                                                isRecordingVoice = false
+                                                if (file != null) {
+                                                    onVoiceoverRecorded(true)
+                                                    onShowMessage("Voiceover recorded!")
+                                                }
+                                            } else {
+                                                val hasPerm = ContextCompat.checkSelfPermission(
+                                                    context,
+                                                    Manifest.permission.RECORD_AUDIO
+                                                ) == PackageManager.PERMISSION_GRANTED
+                                                if (hasPerm) {
+                                                    voiceRecorder.startRecording(scope) { amp ->
+                                                        if (waveLevels.size >= 28) waveLevels.removeAt(0)
+                                                        waveLevels.add(amp)
+                                                    }.onSuccess {
+                                                        isRecordingVoice = true
+                                                    }.onFailure {
+                                                        onShowMessage("Microphone unavailable.")
+                                                    }
+                                                } else {
+                                                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                                }
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (isRecordingVoice) StudioAmber else ElectricCoral,
+                                            contentColor = TextPrimary
+                                        ),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("record_voiceover_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isRecordingVoice) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                                            contentDescription = stringResource(R.string.cd_record_voiceover),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(if (isRecordingVoice) strings.voiceoverStop else strings.voiceoverRecord, maxLines = 1)
+                                    }
+
+                                    if (state.hasVoiceover) {
+                                        FilledTonalButton(
+                                            onClick = {
+                                                if (isPlayingVoice) {
+                                                    voiceRecorder.stopPlayback()
+                                                    isPlayingVoice = false
+                                                } else {
+                                                    val ok = voiceRecorder.playRecording { isPlayingVoice = false }
+                                                    isPlayingVoice = ok
+                                                    if (!ok) onShowMessage("Record a clip in this session to replay.")
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.height(48.dp)
+                                        ) {
+                                            Icon(
+                                                if (isPlayingVoice) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                                contentDescription = null
+                                            )
+                                        }
+                                    }
+                                }
+
+                                OutlinedTextField(
+                                    value = state.voiceoverScript,
+                                    onValueChange = onVoiceoverScriptChange,
+                                    label = { Text(strings.voiceoverScriptLabel) },
+                                    minLines = 3,
+                                    maxLines = 5,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                OutlinedButton(
+                                    onClick = {
+                                        if (state.voiceoverScript.isNotBlank()) {
+                                            ttsPlayer.speak(state.voiceoverScript, language)
+                                        } else {
+                                            onShowMessage("Run AI Auto-Edit or type a script first.")
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("read_script_tts_button")
+                                ) {
+                                    Icon(Icons.Rounded.RecordVoiceOver, contentDescription = stringResource(R.string.cd_read_script), modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(strings.voiceoverReadScript)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // One-Tap Social Media Sharing Bar
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = StudioSurface,
+                    border = BorderStroke(1.dp, StudioOutlineSubtle),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Rounded.Share, contentDescription = null, tint = CyberMint, modifier = Modifier.size(18.dp))
+                                Text(strings.shareOneTapTitle, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                            }
+                            Text(
+                                text = "Auto-copies caption",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SocialPlatform.entries.forEach { platform ->
+                                Surface(
+                                    onClick = {
+                                        val shareMime = if (state.mediaType == "VIDEO" && state.mediaUri != null) "video/*" else "image/jpeg"
+                                        exportMedia { shareUri ->
+                                            MediaProcessor.shareToPlatform(
+                                                context = context,
+                                                platform = platform,
+                                                mediaUri = shareUri,
+                                                mimeType = shareMime,
+                                                captionAndHashtags = state.captionWithTags()
+                                            )
+                                            onRecordShare(platform.displayName)
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = platform.accentColor.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, platform.accentColor.copy(alpha = 0.55f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(54.dp)
+                                        .testTag("share_${platform.name.lowercase()}")
+                                ) {
+                                    Column(
+                                        verticalArrangement = Arrangement.Center,
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = platform.shortName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = platform.accentColor,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = platform.displayName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GradeSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(label, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            Text(
+                text = String.format(java.util.Locale.US, "%.2f", value),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextPrimary
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = range,
+            colors = SliderDefaults.colors(
+                thumbColor = ElectricCoral,
+                activeTrackColor = ElectricCoral,
+                inactiveTrackColor = StudioSurfaceHigh
+            )
+        )
+    }
+}
