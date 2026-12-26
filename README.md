@@ -4,16 +4,13 @@ AI-powered automatic video and photo editing studio for Android (Jetpack Compose
 
 ## One-Click APK Download
 
-Once pushed to GitHub, GitHub Actions automatically compiles the Android APK and publishes it under **Releases → Latest**:
+[![Download ReelNova APK](https://img.shields.io/badge/Download-ReelNova_APK-FF4D79?style=for-the-badge&logo=android&logoColor=white)](https://github.com/jayantadcbo-hash/Reelnova/releases/latest/download/ReelNova-latest.apk)
 
-[![Download ReelNova APK](https://img.shields.io/badge/Download-ReelNova_APK-FF4D79?style=for-the-badge&logo=android&logoColor=white)](../../releases/latest)
+- **Release page:** [https://github.com/jayantadcbo-hash/Reelnova/releases/latest](https://github.com/jayantadcbo-hash/Reelnova/releases/latest)
+- **Fallback (if Release isn't ready yet):** Open the **Actions** tab → click the latest green run → download **`ReelNova-APK`** under **Artifacts**.
+- **Source code ZIP:** Click **`<> Code` → `Download ZIP`**.
 
-**Direct download steps:**
-1. Open the **Releases** tab on the right side of this GitHub repository (or click the **Download ReelNova APK** badge above).
-2. Tap **`ReelNova-latest.apk`** to download and install on Android.
-3. To download the full source code instead, click **`<> Code` → `Download ZIP`**.
-
-> **Note for Google Sign-In:** The CI-built APK uses a temporary GitHub Actions debug keystore. For Google Sign-In to work with Firebase Auth, register that keystore's SHA-1 in your Firebase console, or download the APK directly from AI Studio's Settings menu (which is signed with the already-registered key).
+> **Note for Google Sign-In:** The GitHub Actions APK is signed with a temporary CI debug keystore. To use Google Sign-In on it, add that keystore's SHA-1 in Firebase Console, or download the APK directly from AI Studio's Settings menu.
 
 ## Features
 - **One-Tap AI Auto-Edit (Gemini):** Automatic color grading, custom effects, captions, trending hashtags, music mood match, and voiceover script generation.
