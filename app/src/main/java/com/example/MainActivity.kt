@@ -71,6 +71,7 @@ import com.example.ui.AnalyticsScreen
 import com.example.ui.AssistantScreen
 import com.example.ui.AuthScreen
 import com.example.ui.EditorScreen
+import com.example.ui.FirebaseMissingScreen
 import com.example.ui.HomeScreen
 import com.example.ui.MainViewModel
 import com.example.ui.SettingsBottomSheet
@@ -81,6 +82,7 @@ import com.example.ui.theme.StudioSurface
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -124,6 +126,19 @@ private fun ReelNovaAppRoot() {
     val preferencesStore = remember(context) { PreferencesStore(context.applicationContext) }
     val preAuthLang by preferencesStore.languageFlow.collectAsStateWithLifecycle(initialValue = AppLanguage.ENGLISH)
     val preAuthQuality by preferencesStore.exportQualityFlow.collectAsStateWithLifecycle(initialValue = "4K")
+
+    val isFirebaseReady = remember(context) {
+        FirebaseApp.getApps(context).isNotEmpty()
+    }
+    if (!isFirebaseReady) {
+        FirebaseMissingScreen(
+            language = preAuthLang,
+            onLanguageSelected = { lang ->
+                scope.launch { preferencesStore.setLanguage(lang) }
+            }
+        )
+        return
+    }
 
     val auth = remember { Firebase.auth }
     var currentUser by remember { mutableStateOf<FirebaseUser?>(auth.currentUser) }

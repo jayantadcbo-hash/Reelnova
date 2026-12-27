@@ -74,6 +74,7 @@ jobs:
               printf '%s' "$GOOGLE_SERVICES_JSON" | base64 --decode > app/google-services.json
             fi
           elif [ ! -f app/google-services.json ]; then
+            echo "::warning::app/google-services.json is missing! Add GOOGLE_SERVICES_JSON secret in GitHub Settings for Firebase and Google Sign-In."
             echo "Note: app/google-services.json not present; building APK without Firebase config."
           fi
 
@@ -90,6 +91,8 @@ jobs:
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
+          echo "CI Debug Keystore SHA-1:"
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:" || true
 
       - name: Build Debug APK
         shell: bash
