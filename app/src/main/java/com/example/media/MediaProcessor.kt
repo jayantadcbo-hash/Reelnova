@@ -10,8 +10,10 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.media.MediaMetadataRetriever
@@ -21,7 +23,10 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
 import androidx.core.content.FileProvider
+import com.example.data.AspectRatioPreset
+import com.example.data.CaptionStylePreset
 import com.example.data.EffectPreset
+import com.example.data.MotionEffect
 import com.example.data.SocialPlatform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -144,28 +149,88 @@ object MediaProcessor {
         vignette: Float,
         overlayCaption: String,
         quality: String,
-        title: String
+        title: String,
+        aspectRatio: AspectRatioPreset = AspectRatioPreset.REEL_9_16,
+        rotationDegrees: Float = 0f,
+        flipHorizontal: Boolean = false,
+        filmGrain: Float = 0f,
+        letterboxEnabled: Boolean = false,
+        motionEffect: MotionEffect = MotionEffect.NONE,
+        captionStyle: CaptionStylePreset = CaptionStylePreset.BOLD_POP
     ): Result<Uri> = withContext(Dispatchers.IO) {
         try {
-            val targetMax = if (quality == "4K") 2160 else 1080
-            val scale = min(2.0f, targetMax.toFloat() / max(source.width, source.height).toFloat())
-            val outW = max(1, (source.width * scale).toInt())
-            val outH = max(1, (source.height * scale).toInt())
+            // 1. Apply rotation & horizontal flip
+            val geomMatrix = Matrix().apply {
+                if (flipHorizontal) postScale(-1f, 1f)
+                if (rotationDegrees % 360f != 0f) postRotate(rotationDegrees)
+            }
+            val transformed = if (!geomMatrix.isIdentity) {
+                Bitmap.createBitmap(source, 0, 0, source.width, source.height, geomMatrix, true)
+            } else {
+                source
+            }
+
+            // 2. Center-crop to selected CapCut aspect ratio
+            val targetRatio = aspectRatio.ratio
+            val srcRatio = transformed.width.toFloat() / transformed.height.toFloat()
+            val cropRect = if (srcRatio > targetRatio) {
+                val cropW = (transformed.height * targetRatio).toInt().coerceAtLeast(1)
+                val left = (transformed.width - cropW) / 2
+                android.graphics.Rect(left, 0, left + cropW, transformed.height)
+            } else {
+                val cropH = (transformed.width / targetRatio).toInt().coerceAtLeast(1)
+                val top = (transformed.height - cropH) / 2
+                android.graphics.Rect(0, top, transformed.width, top + cropH)
+            }
+
+            val longEdgeTarget = if (quality == "4K") 2160 else 1080
+            val outW: Int
+            val outH: Int
+            if (targetRatio >= 1f) {
+                outW = longEdgeTarget
+                outH = max(1, (longEdgeTarget / targetRatio).toInt())
+            } else {
+                outH = longEdgeTarget
+                outW = max(1, (longEdgeTarget * targetRatio).toInt())
+            }
 
             val output = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(output)
+            val destRect = android.graphics.Rect(0, 0, outW, outH)
 
             val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                 colorFilter = ColorMatrixColorFilter(
                     buildAndroidColorMatrix(preset, brightness, contrast, saturation)
                 )
             }
-            val destRect = android.graphics.Rect(0, 0, outW, outH)
-            canvas.drawBitmap(source, null, destRect, imagePaint)
+            canvas.drawBitmap(transformed, cropRect, destRect, imagePaint)
 
+            // Subtle chromatic split when RGB Glitch effect is active
+            if (motionEffect == MotionEffect.RGB_GLITCH) {
+                val offset = (outW * 0.012f)
+                val glitchPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    alpha = 72
+                    colorFilter = ColorMatrixColorFilter(
+                        floatArrayOf(
+                            0f, 0f, 0f, 0f, 255f,
+                            0f, 0f, 0f, 0f, 60f,
+                            0f, 0f, 0f, 0f, 120f,
+                            0f, 0f, 0f, 1f, 0f
+                        )
+                    )
+                }
+                val shiftRect = android.graphics.Rect(offset.toInt(), 0, outW + offset.toInt(), outH)
+                canvas.drawBitmap(transformed, cropRect, shiftRect, glitchPaint)
+            }
+
+            if (transformed !== source) {
+                transformed.recycle()
+            }
+
+            // Vignette
             if (vignette > 0.02f) {
                 val radius = max(outW, outH) * 0.72f
-                val alpha = (vignette.coerceIn(0f, 1f) * 200).toInt()
+                val alpha = (vignette.coerceIn(0f, 1f) * 205).toInt()
                 val grad = RadialGradient(
                     outW / 2f,
                     outH / 2f,
@@ -175,38 +240,90 @@ object MediaProcessor {
                         android.graphics.Color.argb(alpha / 3, 0, 0, 0),
                         android.graphics.Color.argb(alpha, 5, 5, 10)
                     ),
-                    floatArrayOf(0.45f, 0.78f, 1.0f),
+                    floatArrayOf(0.42f, 0.76f, 1.0f),
                     Shader.TileMode.CLAMP
                 )
-                val vigPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = grad }
-                canvas.drawRect(0f, 0f, outW.toFloat(), outH.toFloat(), vigPaint)
+                canvas.drawRect(0f, 0f, outW.toFloat(), outH.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = grad })
             }
 
+            // Analog 35mm film grain speckles
+            if (filmGrain > 0.02f) {
+                val dotCount = (filmGrain.coerceIn(0f, 1f) * 1800).toInt()
+                val grainPaint = Paint().apply {
+                    color = android.graphics.Color.argb((filmGrain * 75).toInt().coerceIn(8, 65), 255, 255, 255)
+                }
+                val rng = java.util.Random(42L)
+                for (i in 0 until dotCount) {
+                    val x = rng.nextFloat() * outW
+                    val y = rng.nextFloat() * outH
+                    canvas.drawRect(x, y, x + 2.2f, y + 2.2f, grainPaint)
+                }
+            }
+
+            // Cinema letterbox bars
+            if (letterboxEnabled) {
+                val barH = outH * 0.085f
+                val barPaint = Paint().apply { color = android.graphics.Color.BLACK }
+                canvas.drawRect(0f, 0f, outW.toFloat(), barH, barPaint)
+                canvas.drawRect(0f, outH - barH, outW.toFloat(), outH.toFloat(), barPaint)
+            }
+
+            // Styled CapCut caption overlay
             if (overlayCaption.isNotBlank()) {
                 val text = overlayCaption.trim().take(72)
-                val textSize = (outW * 0.042f).coerceIn(28f, 76f)
+                val textSize = (outW * 0.056f).coerceIn(32f, 88f)
+                val centerY = if (letterboxEnabled) outH * 0.80f else outH - textSize * 2.4f
                 val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = android.graphics.Color.WHITE
                     this.textSize = textSize
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                     textAlign = Paint.Align.CENTER
-                    setShadowLayer(10f, 0f, 3f, android.graphics.Color.argb(210, 0, 0, 0))
                 }
-                val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = android.graphics.Color.argb(135, 11, 11, 16)
+
+                when (captionStyle) {
+                    CaptionStylePreset.BOLD_POP -> {
+                        val strokePaint = Paint(textPaint).apply {
+                            style = Paint.Style.STROKE
+                            strokeWidth = textSize * 0.14f
+                            color = android.graphics.Color.BLACK
+                            strokeJoin = Paint.Join.ROUND
+                        }
+                        textPaint.color = android.graphics.Color.WHITE
+                        canvas.drawText(text, outW / 2f, centerY, strokePaint)
+                        canvas.drawText(text, outW / 2f, centerY, textPaint)
+                    }
+                    CaptionStylePreset.NEON_GLOW -> {
+                        textPaint.color = android.graphics.Color.rgb(255, 77, 121)
+                        textPaint.setShadowLayer(24f, 0f, 0f, android.graphics.Color.rgb(255, 77, 121))
+                        canvas.drawText(text, outW / 2f, centerY, textPaint)
+                        textPaint.color = android.graphics.Color.WHITE
+                        textPaint.setShadowLayer(6f, 0f, 0f, android.graphics.Color.rgb(124, 92, 255))
+                        canvas.drawText(text, outW / 2f, centerY, textPaint)
+                    }
+                    CaptionStylePreset.CINEMATIC_BOX -> {
+                        val measuredW = textPaint.measureText(text).coerceAtMost(outW * 0.86f)
+                        val padX = textSize * 0.65f
+                        val padY = textSize * 0.42f
+                        val rectF = RectF(
+                            outW / 2f - measuredW / 2f - padX,
+                            centerY - textSize - padY * 0.35f,
+                            outW / 2f + measuredW / 2f + padX,
+                            centerY + padY
+                        )
+                        canvas.drawRoundRect(
+                            rectF,
+                            textSize * 0.35f,
+                            textSize * 0.35f,
+                            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(185, 11, 11, 16) }
+                        )
+                        textPaint.color = android.graphics.Color.WHITE
+                        canvas.drawText(text, outW / 2f, centerY, textPaint)
+                    }
+                    CaptionStylePreset.MINIMAL_OUTLINE -> {
+                        textPaint.color = android.graphics.Color.WHITE
+                        textPaint.setShadowLayer(12f, 0f, 3f, android.graphics.Color.argb(210, 0, 0, 0))
+                        canvas.drawText(text, outW / 2f, centerY, textPaint)
+                    }
                 }
-                val measuredW = textPaint.measureText(text).coerceAtMost(outW * 0.86f)
-                val padX = textSize * 0.65f
-                val padY = textSize * 0.45f
-                val centerY = outH - textSize * 1.9f
-                val rectF = android.graphics.RectF(
-                    outW / 2f - measuredW / 2f - padX,
-                    centerY - textSize - padY * 0.4f,
-                    outW / 2f + measuredW / 2f + padX,
-                    centerY + padY
-                )
-                canvas.drawRoundRect(rectF, textSize * 0.5f, textSize * 0.5f, bgPaint)
-                canvas.drawText(text, outW / 2f, centerY, textPaint)
             }
 
             val safeFileBase = title

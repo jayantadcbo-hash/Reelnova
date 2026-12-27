@@ -272,6 +272,7 @@ fun OfflineStudioShell(
                             scope.launch {
                                 val bmp = MediaProcessor.loadDrawableBitmap(context, tpl.imageRes, 1080)
                                 val preset = tpl.preset
+                                val track = TRENDING_TRACKS.firstOrNull { it.id == tpl.trackId } ?: TRENDING_TRACKS.first()
                                 editorState = EditorDraftState(
                                     title = tpl.title,
                                     mediaType = "PHOTO",
@@ -282,10 +283,20 @@ fun OfflineStudioShell(
                                     contrast = preset.defaultContrast,
                                     saturation = preset.defaultSaturation,
                                     vignette = preset.defaultVignette,
+                                    aspectRatio = tpl.aspectRatio,
+                                    motionEffect = tpl.motionEffect,
+                                    speed = tpl.speed,
+                                    durationSec = tpl.durationSec,
+                                    clipsCount = tpl.clipsCount,
+                                    filmGrain = tpl.filmGrain,
+                                    letterboxEnabled = tpl.letterbox,
+                                    captionStyle = tpl.captionStyle,
+                                    overlayCaptionEnabled = tpl.defaultCaption.isNotBlank(),
+                                    caption = tpl.defaultCaption,
                                     exportQuality = defaultQuality,
-                                    musicTrackId = TRENDING_TRACKS.first().id,
-                                    musicTrackName = TRENDING_TRACKS.first().title,
-                                    musicVibe = TRENDING_TRACKS.first().vibe
+                                    musicTrackId = track.id,
+                                    musicTrackName = track.title,
+                                    musicVibe = track.vibe
                                 )
                                 currentTab = OfflineTab.CREATE
                             }
@@ -373,7 +384,30 @@ fun OfflineStudioShell(
                                 status = "SHARED"
                             )
                         },
-                        onShowMessage = ::showMessage
+                        onShowMessage = ::showMessage,
+                        onSelectAspectRatio = { editorState = editorState.copy(aspectRatio = it) },
+                        onSelectMotionEffect = { editorState = editorState.copy(motionEffect = it) },
+                        onSpeedChange = { editorState = editorState.copy(speed = it.coerceIn(0.5f, 2.0f)) },
+                        onTrimChange = { s, e ->
+                            val start = s.coerceIn(0f, 0.85f)
+                            val end = e.coerceIn((start + 0.1f).coerceAtMost(1f), 1f)
+                            editorState = editorState.copy(trimStartFraction = start, trimEndFraction = end)
+                        },
+                        onRotate90 = {
+                            editorState = editorState.copy(rotationDegrees = (editorState.rotationDegrees + 90f) % 360f)
+                        },
+                        onToggleFlip = {
+                            editorState = editorState.copy(flipHorizontal = !editorState.flipHorizontal)
+                        },
+                        onFilmGrainChange = { editorState = editorState.copy(filmGrain = it.coerceIn(0f, 1f)) },
+                        onToggleLetterbox = {
+                            editorState = editorState.copy(letterboxEnabled = !editorState.letterboxEnabled)
+                        },
+                        onBeatSplit = {
+                            val next = if (editorState.clipsCount >= 12) 4 else editorState.clipsCount + 1
+                            editorState = editorState.copy(clipsCount = next)
+                        },
+                        onSelectCaptionStyle = { editorState = editorState.copy(captionStyle = it) }
                     )
                 }
             }

@@ -57,12 +57,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.example.core.AppLanguage
 import com.example.core.stringsFor
 import com.example.data.CreativeProject
 import com.example.data.EffectPreset
 import com.example.data.STUDIO_TEMPLATES
 import com.example.data.StudioTemplate
+import com.example.data.TEMPLATE_CATEGORIES
 import com.example.ui.theme.CyberMint
 import com.example.ui.theme.ElectricCoral
 import com.example.ui.theme.StudioAmber
@@ -91,6 +98,11 @@ fun HomeScreen(
     val previewBanner = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_studio_banner)
     } else null
+    var selectedCategory by remember { mutableStateOf("All") }
+    val filteredTemplates = remember(selectedCategory) {
+        if (selectedCategory == "All") STUDIO_TEMPLATES
+        else STUDIO_TEMPLATES.filter { it.category.equals(selectedCategory, ignoreCase = true) }
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -306,22 +318,68 @@ fun HomeScreen(
                 }
             }
 
-            // Quick Templates
+            // CapCut-Style Template Feed with Category Chips + 2-Column Vertical Cards
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = strings.templatesTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary
-                    )
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(STUDIO_TEMPLATES, key = { it.id }) { template ->
-                            TemplateCard(
-                                template = template,
-                                onClick = { onSelectTemplate(template) }
+                        Text(
+                            text = strings.templatesTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = ElectricCoral.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = "${filteredTemplates.size} Templates",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ElectricCoral,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                             )
+                        }
+                    }
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(TEMPLATE_CATEGORIES, key = { it }) { cat ->
+                            FilterChip(
+                                selected = selectedCategory == cat,
+                                onClick = { selectedCategory = cat },
+                                label = { Text(cat) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = ElectricCoral.copy(alpha = 0.22f),
+                                    selectedLabelColor = TextPrimary
+                                ),
+                                modifier = Modifier.testTag("tpl_cat_${cat.lowercase().replace(" ", "_")}")
+                            )
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        filteredTemplates.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                pair.forEach { template ->
+                                    TemplateCard(
+                                        template = template,
+                                        onClick = { onSelectTemplate(template) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                 }
@@ -434,15 +492,15 @@ fun HomeScreen(
 @Composable
 private fun TemplateCard(
     template: StudioTemplate,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val preview = if (LocalInspectionMode.current) painterResource(template.imageRes) else null
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = StudioSurface,
         border = BorderStroke(1.dp, StudioOutlineSubtle),
-        modifier = Modifier
-            .width(210.dp)
+        modifier = modifier
             .clickable(onClick = onClick)
             .testTag("template_card_${template.id}")
     ) {
@@ -450,7 +508,7 @@ private fun TemplateCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(4f / 3f)
+                    .aspectRatio(3f / 4f)
             ) {
                 AsyncImage(
                     model = template.imageRes,
@@ -460,36 +518,102 @@ private fun TemplateCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
+                // Dark bottom vignette for crisp badge readability
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color.Black.copy(alpha = 0.28f),
+                                0.55f to Color.Transparent,
+                                1.0f to Color.Black.copy(alpha = 0.85f)
+                            )
+                        )
+                )
+                // Top-left CapCut motion badge
                 Surface(
                     shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.62f),
+                    color = template.motionEffect.accentColor.copy(alpha = 0.9f),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                ) {
+                    Text(
+                        text = template.motionEffect.badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                    )
+                }
+                // Top-right duration & cut count pill
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.72f),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(8.dp)
                 ) {
                     Text(
-                        text = template.preset.label,
+                        text = "0:${template.durationSec.toString().padStart(2, '0')} • ${template.clipsCount} cuts",
                         style = MaterialTheme.typography.labelSmall,
-                        color = template.preset.swatchColor,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                    )
+                }
+                // Bottom overlay title + BPM + aspect ratio
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = template.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${template.aspectRatio.label} • ${template.subtitle}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.82f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                    text = template.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = template.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
-                    maxLines = 1
-                )
+            // One-tap CapCut-style "Use Template" CTA
+            Surface(
+                onClick = onClick,
+                shape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp),
+                color = ElectricCoral.copy(alpha = 0.16f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = ElectricCoral,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Use Template",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ElectricCoral,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
         }
     }

@@ -425,7 +425,17 @@ private fun AuthenticatedStudioShell(
                         onSetExporting = viewModel::setExporting,
                         onSetLastExportedUri = viewModel::setLastExportedUri,
                         onRecordShare = viewModel::recordShare,
-                        onShowMessage = viewModel::emitMessage
+                        onShowMessage = viewModel::emitMessage,
+                        onSelectAspectRatio = viewModel::updateAspectRatio,
+                        onSelectMotionEffect = viewModel::updateMotionEffect,
+                        onSpeedChange = viewModel::updateSpeed,
+                        onTrimChange = viewModel::updateTrimRange,
+                        onRotate90 = viewModel::rotateBy90,
+                        onToggleFlip = viewModel::toggleFlipHorizontal,
+                        onFilmGrainChange = viewModel::updateFilmGrain,
+                        onToggleLetterbox = viewModel::toggleLetterbox,
+                        onBeatSplit = viewModel::bumpBeatSplit,
+                        onSelectCaptionStyle = viewModel::updateCaptionStyle
                     )
 
                     StudioTab.NOVA_AI -> AssistantScreen(

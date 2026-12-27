@@ -98,9 +98,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.example.R
+import android.media.PlaybackParams
+import android.os.Build
+import androidx.compose.material.icons.rounded.AutoAwesomeMotion
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import com.example.core.AppLanguage
 import com.example.core.stringsFor
+import com.example.data.AspectRatioPreset
+import com.example.data.CaptionStylePreset
 import com.example.data.EffectPreset
+import com.example.data.MotionEffect
 import com.example.data.SocialPlatform
 import com.example.data.TRENDING_TRACKS
 import com.example.media.MediaProcessor
@@ -119,8 +131,12 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.sin
 
-private enum class EditorToolTab { EFFECTS, CAPTION, MUSIC, VOICE }
+private enum class EditorToolTab { EDIT, FX, EFFECTS, CAPTION, MUSIC, VOICE }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -151,16 +167,58 @@ fun EditorScreen(
     onSetLastExportedUri: (android.net.Uri?) -> Unit,
     onRecordShare: (String) -> Unit,
     onShowMessage: (String) -> Unit,
+    onSelectAspectRatio: (AspectRatioPreset) -> Unit = {},
+    onSelectMotionEffect: (MotionEffect) -> Unit = {},
+    onSpeedChange: (Float) -> Unit = {},
+    onTrimChange: (Float, Float) -> Unit = { _, _ -> },
+    onRotate90: () -> Unit = {},
+    onToggleFlip: () -> Unit = {},
+    onFilmGrainChange: (Float) -> Unit = {},
+    onToggleLetterbox: () -> Unit = {},
+    onBeatSplit: () -> Unit = {},
+    onSelectCaptionStyle: (CaptionStylePreset) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val strings = stringsFor(language)
 
-    var activeTab by remember { mutableStateOf(EditorToolTab.EFFECTS) }
+    var activeTab by remember { mutableStateOf(EditorToolTab.FX) }
     var hashtagsInput by remember(state.hashtags) {
         mutableStateOf(state.hashtags.joinToString(" "))
     }
     var showVideoPlayer by remember(state.mediaUri) { mutableStateOf(false) }
+
+    // Real-time CapCut playhead animation engine synced to BPM & clip speed
+    var isPreviewPlaying by remember { mutableStateOf(true) }
+    var playheadFraction by remember { mutableFloatStateOf(0f) }
+    val activeTrack = remember(state.musicTrackId) {
+        TRENDING_TRACKS.firstOrNull { it.id == state.musicTrackId } ?: TRENDING_TRACKS.first()
+    }
+    val effectiveDurationSec = (state.durationSec / state.speed.coerceAtLeast(0.5f)).coerceAtLeast(3f)
+
+    LaunchedEffect(isPreviewPlaying, effectiveDurationSec, state.trimStartFraction, state.trimEndFraction) {
+        if (!isPreviewPlaying) return@LaunchedEffect
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { nowNanos ->
+                if (lastNanos != 0L) {
+                    val dtSec = ((nowNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.1f)
+                    val span = (state.trimEndFraction - state.trimStartFraction).coerceAtLeast(0.1f)
+                    var next = playheadFraction + (dtSec / effectiveDurationSec)
+                    if (next > state.trimEndFraction || next < state.trimStartFraction) {
+                        next = state.trimStartFraction
+                    }
+                    playheadFraction = next.coerceIn(state.trimStartFraction, state.trimStartFraction + span)
+                }
+                lastNanos = nowNanos
+            }
+        }
+    }
+
+    val currentSec = playheadFraction * effectiveDurationSec
+    val beatFreq = (activeTrack.bpm / 60f) * state.speed.coerceIn(0.6f, 1.8f)
+    val beatPhase = (currentSec * beatFreq) % 1f
+    val beatPulse = (1f - beatPhase).coerceIn(0f, 1f).pow(3)
 
     // Audio engines lifecycle-scoped to EditorScreen
     val musicPlayer = remember(context) { MusicPreviewPlayer(context) }
@@ -246,7 +304,14 @@ fun EditorScreen(
                 vignette = state.vignette,
                 overlayCaption = if (state.overlayCaptionEnabled) state.caption else "",
                 quality = state.exportQuality,
-                title = state.title
+                title = state.title,
+                aspectRatio = state.aspectRatio,
+                rotationDegrees = state.rotationDegrees,
+                flipHorizontal = state.flipHorizontal,
+                filmGrain = state.filmGrain,
+                letterboxEnabled = state.letterboxEnabled,
+                motionEffect = state.motionEffect,
+                captionStyle = state.captionStyle
             )
             onSetExporting(false)
             result.onSuccess { uri ->
@@ -303,156 +368,348 @@ fun EditorScreen(
                 }
             }
 
-            // Live Edited Preview Canvas
+            // Live CapCut-Style Animated Preview Canvas
             item {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = StudioSurface,
-                    border = BorderStroke(1.dp, StudioOutlineSubtle),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(4f / 4.2f)
+                val previewRatio = state.aspectRatio.ratio.coerceIn(0.65f, 1.78f)
+                val fxScale = when (state.motionEffect) {
+                    MotionEffect.ZOOM_BEAT -> 1.0f + beatPulse * 0.14f
+                    MotionEffect.KEN_BURNS -> 1.0f + (playheadFraction * 0.18f)
+                    MotionEffect.SHAKE -> 1.06f + beatPulse * 0.04f
+                    MotionEffect.RGB_GLITCH -> 1.02f + (if (beatPhase < 0.18f) 0.05f else 0f)
+                    MotionEffect.CINEMA_FADE -> 1.03f + sin(playheadFraction * PI).toFloat() * 0.05f
+                    else -> 1.0f
+                }
+                val fxTranslateX = when (state.motionEffect) {
+                    MotionEffect.SHAKE -> sin(currentSec * 52f) * 14f * beatPulse
+                    MotionEffect.RGB_GLITCH -> if (beatPhase < 0.16f) sin(currentSec * 80f) * 10f else 0f
+                    else -> 0f
+                }
+                val fxTranslateY = when (state.motionEffect) {
+                    MotionEffect.SHAKE -> sin(currentSec * 41f) * 10f * beatPulse
+                    else -> 0f
+                }
+                val fxAlpha = when (state.motionEffect) {
+                    MotionEffect.CINEMA_FADE -> (0.76f + 0.24f * sin(playheadFraction * PI).toFloat()).coerceIn(0.6f, 1f)
+                    else -> 1f
+                }
+                val flipScaleX = if (state.flipHorizontal) -fxScale else fxScale
+
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        if (showVideoPlayer && state.mediaType == "VIDEO" && state.mediaUri != null) {
-                            AndroidView(
-                                factory = { ctx ->
-                                    VideoView(ctx).apply {
-                                        setVideoURI(state.mediaUri)
-                                        setOnPreparedListener { mp ->
-                                            mp.isLooping = true
-                                            start()
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = StudioSurface,
+                        border = BorderStroke(1.dp, StudioOutlineSubtle),
+                        modifier = Modifier
+                            .fillMaxWidth(if (state.aspectRatio == AspectRatioPreset.REEL_9_16) 0.78f else 1f)
+                            .aspectRatio(previewRatio)
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            if (showVideoPlayer && state.mediaType == "VIDEO" && state.mediaUri != null) {
+                                AndroidView(
+                                    factory = { ctx ->
+                                        VideoView(ctx).apply {
+                                            setVideoURI(state.mediaUri)
+                                            setOnPreparedListener { mp ->
+                                                mp.isLooping = true
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                                    runCatching {
+                                                        mp.playbackParams = PlaybackParams().setSpeed(state.speed.coerceIn(0.5f, 2.0f))
+                                                    }
+                                                }
+                                                start()
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            rotationZ = state.rotationDegrees
+                                            scaleX = if (state.flipHorizontal) -1f else 1f
+                                        }
+                                )
+                            } else if (state.previewBitmap != null) {
+                                Image(
+                                    bitmap = state.previewBitmap.asImageBitmap(),
+                                    contentDescription = stringResource(R.string.cd_media_preview),
+                                    colorFilter = composeColorFilter,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            scaleX = flipScaleX
+                                            scaleY = fxScale
+                                            translationX = fxTranslateX
+                                            translationY = fxTranslateY
+                                            rotationZ = state.rotationDegrees
+                                            alpha = fxAlpha
+                                        }
+                                )
+
+                                // RGB Glitch Ghost Split Layer
+                                if (state.motionEffect == MotionEffect.RGB_GLITCH && beatPhase < 0.25f) {
+                                    Image(
+                                        bitmap = state.previewBitmap.asImageBitmap(),
+                                        contentDescription = null,
+                                        colorFilter = composeColorFilter,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .graphicsLayer {
+                                                scaleX = flipScaleX
+                                                scaleY = fxScale
+                                                translationX = 16f * beatPulse
+                                                rotationZ = state.rotationDegrees
+                                                alpha = 0.28f
+                                            }
+                                    )
+                                }
+
+                                // Live Vignette Layer
+                                if (state.vignette > 0.02f) {
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        drawRect(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(
+                                                    Color.Transparent,
+                                                    Color.Black.copy(alpha = state.vignette.coerceIn(0f, 1f) * 0.78f)
+                                                ),
+                                                center = Offset(size.width / 2f, size.height / 2f),
+                                                radius = size.maxDimension * 0.68f
+                                            )
+                                        )
+                                    }
+                                }
+
+                                // Live 35mm Film Grain Layer
+                                if (state.filmGrain > 0.02f) {
+                                    val grainSeed = (currentSec * 12).toInt()
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val rng = java.util.Random(grainSeed.toLong())
+                                        val count = (state.filmGrain * 260).toInt()
+                                        val dotColor = Color.White.copy(alpha = (state.filmGrain * 0.28f).coerceIn(0.03f, 0.24f))
+                                        for (i in 0 until count) {
+                                            drawCircle(
+                                                color = dotColor,
+                                                radius = 1.4f,
+                                                center = Offset(rng.nextFloat() * size.width, rng.nextFloat() * size.height)
+                                            )
                                         }
                                     }
-                                },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else if (state.previewBitmap != null) {
-                            Image(
-                                bitmap = state.previewBitmap.asImageBitmap(),
-                                contentDescription = stringResource(R.string.cd_media_preview),
-                                colorFilter = composeColorFilter,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            // Live Vignette Layer
-                            if (state.vignette > 0.02f) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawRect(
-                                        brush = Brush.radialGradient(
-                                            colors = listOf(
-                                                Color.Transparent,
-                                                Color.Black.copy(alpha = state.vignette.coerceIn(0f, 1f) * 0.78f)
-                                            ),
-                                            center = Offset(size.width / 2f, size.height / 2f),
-                                            radius = size.maxDimension * 0.68f
-                                        )
+                                }
+
+                                // Flash Cut white shutter pulse
+                                if (state.motionEffect == MotionEffect.FLASH_CUT && beatPhase < 0.22f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color.White.copy(alpha = beatPulse * 0.55f))
                                     )
                                 }
-                            }
-                            // Optional Live Caption Overlay
-                            if (state.overlayCaptionEnabled && state.caption.isNotBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = ObsidianBg.copy(alpha = 0.68f),
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .padding(horizontal = 18.dp, vertical = 22.dp)
-                                ) {
-                                    Text(
-                                        text = state.caption.take(72),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = TextPrimary,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+
+                                // Cinema Letterbox Bars
+                                if (state.letterboxEnabled) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(28.dp)
+                                            .background(Color.Black)
+                                            .align(Alignment.TopCenter)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(28.dp)
+                                            .background(Color.Black)
+                                            .align(Alignment.BottomCenter)
                                     )
                                 }
-                            }
-                        } else {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(24.dp),
-                                verticalArrangement = Arrangement.Center,
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Icon(Icons.Rounded.Image, contentDescription = null, tint = TextMuted, modifier = Modifier.size(48.dp))
-                                Spacer(Modifier.height(8.dp))
-                                Text(strings.emptyProjectsHint, color = TextSecondary, textAlign = TextAlign.Center)
-                            }
-                        }
 
-                        // Badge overlay: media type + preset + quality
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.65f)) {
-                                Text(
-                                    text = "${state.mediaType} • ${state.exportQuality}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextPrimary,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                )
-                            }
-                            Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.65f)) {
-                                Text(
-                                    text = state.effectPreset.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = state.effectPreset.swatchColor,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-
-                        // Video playback toggle when a video URI is loaded
-                        if (state.mediaType == "VIDEO" && state.mediaUri != null) {
-                            Surface(
-                                onClick = { showVideoPlayer = !showVideoPlayer },
-                                shape = CircleShape,
-                                color = ElectricCoral.copy(alpha = 0.9f),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(12.dp)
-                                    .size(48.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (showVideoPlayer) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                                        contentDescription = stringResource(R.string.cd_play_pause),
-                                        tint = TextPrimary
-                                    )
+                                // Live Styled CapCut Caption Overlay
+                                if (state.overlayCaptionEnabled && state.caption.isNotBlank()) {
+                                    val capText = state.caption.take(72)
+                                    val bottomPad = if (state.letterboxEnabled) 40.dp else 24.dp
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .padding(horizontal = 16.dp, vertical = bottomPad)
+                                    ) {
+                                        when (state.captionStyle) {
+                                            CaptionStylePreset.CINEMATIC_BOX -> {
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = ObsidianBg.copy(alpha = 0.76f)
+                                                ) {
+                                                    Text(
+                                                        text = capText,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        color = TextPrimary,
+                                                        textAlign = TextAlign.Center,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                                    )
+                                                }
+                                            }
+                                            CaptionStylePreset.NEON_GLOW -> {
+                                                Text(
+                                                    text = capText,
+                                                    style = MaterialTheme.typography.titleLarge.copy(
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        shadow = Shadow(
+                                                            color = ElectricCoral,
+                                                            offset = Offset.Zero,
+                                                            blurRadius = 20f
+                                                        )
+                                                    ),
+                                                    color = Color.White,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            CaptionStylePreset.BOLD_POP -> {
+                                                Text(
+                                                    text = capText,
+                                                    style = MaterialTheme.typography.titleLarge.copy(
+                                                        fontWeight = FontWeight.Black,
+                                                        shadow = Shadow(
+                                                            color = Color.Black,
+                                                            offset = Offset(2f, 3f),
+                                                            blurRadius = 6f
+                                                        )
+                                                    ),
+                                                    color = Color.White,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            CaptionStylePreset.MINIMAL_OUTLINE -> {
+                                                Text(
+                                                    text = capText,
+                                                    style = MaterialTheme.typography.titleMedium.copy(
+                                                        shadow = Shadow(
+                                                            color = Color.Black.copy(alpha = 0.85f),
+                                                            offset = Offset(0f, 2f),
+                                                            blurRadius = 8f
+                                                        )
+                                                    ),
+                                                    color = Color.White,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
-                            }
-                        }
-
-                        // AI Editing Shimmer Overlay
-                        if (state.isAiEditing) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(ObsidianBg.copy(alpha = 0.72f)),
-                                contentAlignment = Alignment.Center
-                            ) {
+                            } else {
                                 Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(24.dp),
+                                    verticalArrangement = Arrangement.Center,
+                                    horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    CircularProgressIndicator(color = ElectricCoral)
+                                    Icon(Icons.Rounded.Image, contentDescription = null, tint = TextMuted, modifier = Modifier.size(48.dp))
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(strings.emptyProjectsHint, color = TextSecondary, textAlign = TextAlign.Center)
+                                }
+                            }
+
+                            // Top Badges: Ratio + Preset + Quality
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.65f)) {
                                     Text(
-                                        text = state.aiStatusText.ifBlank { strings.aiEditing },
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = TextPrimary
+                                        text = "${state.aspectRatio.label} • ${state.exportQuality}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextPrimary,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
+                                }
+                                Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.65f)) {
+                                    Text(
+                                        text = state.effectPreset.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = state.effectPreset.swatchColor,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            // Video native playback toggle when video URI is loaded
+                            if (state.mediaType == "VIDEO" && state.mediaUri != null) {
+                                Surface(
+                                    onClick = { showVideoPlayer = !showVideoPlayer },
+                                    shape = CircleShape,
+                                    color = ElectricCoral.copy(alpha = 0.9f),
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(10.dp)
+                                        .size(48.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (showVideoPlayer) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                            contentDescription = stringResource(R.string.cd_play_pause),
+                                            tint = TextPrimary
+                                        )
+                                    }
+                                }
+                            }
+
+                            // AI Editing Shimmer Overlay
+                            if (state.isAiEditing) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(ObsidianBg.copy(alpha = 0.72f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        CircularProgressIndicator(color = ElectricCoral)
+                                        Text(
+                                            text = state.aiStatusText.ifBlank { strings.aiEditing },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = TextPrimary
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            // Interactive CapCut Multi-Track Timeline
+            item {
+                CapCutTimeline(
+                    state = state,
+                    playheadFraction = playheadFraction,
+                    isPlaying = isPreviewPlaying,
+                    onTogglePlay = { isPreviewPlaying = !isPreviewPlaying },
+                    onSeek = { target ->
+                        isPreviewPlaying = false
+                        playheadFraction = target
+                    },
+                    onCycleRatio = { onSelectAspectRatio(nextAspectRatio(state.aspectRatio)) },
+                    onCycleSpeed = { onSpeedChange(nextSpeedStep(state.speed)) },
+                    onRotate90 = onRotate90,
+                    onToggleFlip = onToggleFlip,
+                    onBeatSplit = onBeatSplit,
+                    onToggleLetterbox = onToggleLetterbox
+                )
             }
 
             // AI Auto-Edit Prompt + Magic CTA
@@ -565,32 +822,33 @@ fun EditorScreen(
                 }
             }
 
-            // Tool Tab Switcher
+            // CapCut Scrollable Tool Tab Strip
             item {
-                Row(
+                val tabs = listOf(
+                    Triple(EditorToolTab.FX, "Motion FX", Icons.Rounded.AutoAwesomeMotion),
+                    Triple(EditorToolTab.EDIT, "Edit", Icons.Rounded.ContentCut),
+                    Triple(EditorToolTab.EFFECTS, strings.effectsTab, Icons.Rounded.Tune),
+                    Triple(EditorToolTab.CAPTION, strings.captionTab, Icons.Rounded.Subtitles),
+                    Triple(EditorToolTab.MUSIC, strings.musicTab, Icons.Rounded.MusicNote),
+                    Triple(EditorToolTab.VOICE, strings.voiceoverTab, Icons.Rounded.Mic),
+                )
+                LazyRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val tabs = listOf(
-                        Triple(EditorToolTab.EFFECTS, strings.effectsTab, Icons.Rounded.Tune),
-                        Triple(EditorToolTab.CAPTION, strings.captionTab, Icons.Rounded.Subtitles),
-                        Triple(EditorToolTab.MUSIC, strings.musicTab, Icons.Rounded.MusicNote),
-                        Triple(EditorToolTab.VOICE, strings.voiceoverTab, Icons.Rounded.Mic),
-                    )
-                    tabs.forEach { (tab, label, icon) ->
+                    items(tabs, key = { it.first.name }) { (tab, label, icon) ->
                         val selected = activeTab == tab
                         Surface(
                             onClick = { activeTab = tab },
                             shape = RoundedCornerShape(14.dp),
-                            color = if (selected) ElectricCoral.copy(alpha = 0.2f) else StudioSurface,
+                            color = if (selected) ElectricCoral.copy(alpha = 0.22f) else StudioSurface,
                             border = BorderStroke(1.dp, if (selected) ElectricCoral else StudioOutlineSubtle),
                             modifier = Modifier
-                                .weight(1f)
                                 .height(48.dp)
                                 .testTag("editor_tab_${tab.name.lowercase()}")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 6.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center
                             ) {
@@ -600,13 +858,12 @@ fun EditorScreen(
                                     tint = if (selected) ElectricCoral else TextSecondary,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(Modifier.width(4.dp))
+                                Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (selected) TextPrimary else TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -617,6 +874,28 @@ fun EditorScreen(
             // Active Tool Panel
             item {
                 when (activeTab) {
+                    EditorToolTab.FX -> {
+                        CapCutMotionFxPanel(
+                            state = state,
+                            onSelectMotionEffect = onSelectMotionEffect,
+                            onFilmGrainChange = onFilmGrainChange,
+                            onVignetteChange = onVignetteChange
+                        )
+                    }
+
+                    EditorToolTab.EDIT -> {
+                        CapCutEditPanel(
+                            state = state,
+                            onSelectRatio = onSelectAspectRatio,
+                            onSpeedChange = onSpeedChange,
+                            onTrimChange = onTrimChange,
+                            onRotate90 = onRotate90,
+                            onToggleFlip = onToggleFlip,
+                            onToggleLetterbox = onToggleLetterbox,
+                            onExportQualityChange = onExportQualityChange
+                        )
+                    }
+
                     EditorToolTab.EFFECTS -> {
                         Surface(
                             shape = RoundedCornerShape(18.dp),
@@ -712,12 +991,29 @@ fun EditorScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Burn caption onto image", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                                    Text("Overlay caption on video/image", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                                     Switch(
                                         checked = state.overlayCaptionEnabled,
                                         onCheckedChange = onOverlayCaptionToggle,
                                         colors = SwitchDefaults.colors(checkedTrackColor = ElectricCoral)
                                     )
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("Text Style", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(CaptionStylePreset.entries, key = { it.id }) { style ->
+                                            FilterChip(
+                                                selected = state.captionStyle == style,
+                                                onClick = { onSelectCaptionStyle(style) },
+                                                label = { Text(style.label) },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = ElectricCoral.copy(alpha = 0.22f),
+                                                    selectedLabelColor = TextPrimary
+                                                ),
+                                                modifier = Modifier.testTag("cap_style_${style.id}")
+                                            )
+                                        }
+                                    }
                                 }
                                 OutlinedTextField(
                                     value = hashtagsInput,

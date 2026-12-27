@@ -8,9 +8,12 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.AppLanguage
 import com.example.core.PreferencesStore
 import com.example.data.AiEngineRepository
+import com.example.data.AspectRatioPreset
 import com.example.data.AssistantMessage
+import com.example.data.CaptionStylePreset
 import com.example.data.CreativeProject
 import com.example.data.EffectPreset
+import com.example.data.MotionEffect
 import com.example.data.ReelNovaRepository
 import com.example.data.STUDIO_TEMPLATES
 import com.example.data.StudioTemplate
@@ -56,7 +59,19 @@ data class EditorDraftState(
     val vignette: Float = 0.15f,
     val overlayCaptionEnabled: Boolean = false,
     val caption: String = "",
+    val captionStyle: CaptionStylePreset = CaptionStylePreset.BOLD_POP,
     val hashtags: List<String> = emptyList(),
+    val aspectRatio: AspectRatioPreset = AspectRatioPreset.REEL_9_16,
+    val motionEffect: MotionEffect = MotionEffect.ZOOM_BEAT,
+    val speed: Float = 1.0f,
+    val durationSec: Int = 12,
+    val clipsCount: Int = 6,
+    val trimStartFraction: Float = 0f,
+    val trimEndFraction: Float = 1f,
+    val rotationDegrees: Float = 0f,
+    val flipHorizontal: Boolean = false,
+    val filmGrain: Float = 0f,
+    val letterboxEnabled: Boolean = false,
     val musicTrackId: String = TRENDING_TRACKS.first().id,
     val musicTrackName: String = TRENDING_TRACKS.first().title,
     val musicVibe: String = TRENDING_TRACKS.first().vibe,
@@ -247,6 +262,16 @@ class MainViewModel(
             contrast = template.preset.defaultContrast,
             saturation = template.preset.defaultSaturation,
             vignette = template.preset.defaultVignette,
+            aspectRatio = template.aspectRatio,
+            motionEffect = template.motionEffect,
+            speed = template.speed,
+            durationSec = template.durationSec,
+            clipsCount = template.clipsCount,
+            filmGrain = template.filmGrain,
+            letterboxEnabled = template.letterbox,
+            captionStyle = template.captionStyle,
+            overlayCaptionEnabled = template.defaultCaption.isNotBlank(),
+            caption = template.defaultCaption,
             musicTrackId = track.id,
             musicTrackName = track.title,
             musicVibe = track.vibe,
@@ -317,6 +342,23 @@ class MainViewModel(
     fun updateVignette(v: Float) = _editorState.update { it.copy(vignette = v.coerceIn(0f, 1.0f)) }
     fun updateOverlayCaptionEnabled(enabled: Boolean) = _editorState.update { it.copy(overlayCaptionEnabled = enabled) }
     fun updateCaption(caption: String) = _editorState.update { it.copy(caption = caption.take(1000)) }
+    fun updateCaptionStyle(style: CaptionStylePreset) = _editorState.update { it.copy(captionStyle = style) }
+    fun updateAspectRatio(ratio: AspectRatioPreset) = _editorState.update { it.copy(aspectRatio = ratio) }
+    fun updateMotionEffect(effect: MotionEffect) = _editorState.update { it.copy(motionEffect = effect) }
+    fun updateSpeed(speed: Float) = _editorState.update { it.copy(speed = speed.coerceIn(0.5f, 2.0f)) }
+    fun updateTrimRange(start: Float, end: Float) = _editorState.update {
+        val s = start.coerceIn(0f, 0.85f)
+        val e = end.coerceIn((s + 0.1f).coerceAtMost(1f), 1f)
+        it.copy(trimStartFraction = s, trimEndFraction = e)
+    }
+    fun rotateBy90() = _editorState.update { it.copy(rotationDegrees = (it.rotationDegrees + 90f) % 360f) }
+    fun toggleFlipHorizontal() = _editorState.update { it.copy(flipHorizontal = !it.flipHorizontal) }
+    fun updateFilmGrain(grain: Float) = _editorState.update { it.copy(filmGrain = grain.coerceIn(0f, 1f)) }
+    fun toggleLetterbox() = _editorState.update { it.copy(letterboxEnabled = !it.letterboxEnabled) }
+    fun bumpBeatSplit() = _editorState.update {
+        val next = if (it.clipsCount >= 12) 4 else it.clipsCount + 1
+        it.copy(clipsCount = next)
+    }
     fun updateHashtagsFromRaw(raw: String) {
         val parsed = raw.split(Regex("[\\s,]+"))
             .map { it.trim() }

@@ -95,6 +95,48 @@ enum class EffectPreset(
     }
 }
 
+enum class MotionEffect(
+    val id: String,
+    val label: String,
+    val badge: String,
+    val accentColor: Color
+) {
+    NONE("NONE", "Static", "CLEAN", Color(0xFF7B7B99)),
+    ZOOM_BEAT("ZOOM_BEAT", "Beat Zoom", "BEAT ZOOM", Color(0xFFFF4D79)),
+    FLASH_CUT("FLASH_CUT", "Flash Cut", "FLASH", Color(0xFFFFD54F)),
+    SHAKE("SHAKE", "Camera Shake", "SHAKE", Color(0xFF00E5B8)),
+    RGB_GLITCH("RGB_GLITCH", "RGB Glitch", "GLITCH", Color(0xFF7C5CFF)),
+    KEN_BURNS("KEN_BURNS", "Smooth Zoom", "SMOOTH", Color(0xFF4FC3F7)),
+    CINEMA_FADE("CINEMA_FADE", "Cinema Fade", "FADE", Color(0xFFFF8FAB));
+
+    companion object {
+        fun fromId(id: String?): MotionEffect =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: ZOOM_BEAT
+    }
+}
+
+enum class AspectRatioPreset(
+    val id: String,
+    val label: String,
+    val ratio: Float,
+    val platformHint: String
+) {
+    REEL_9_16("9_16", "9:16", 9f / 16f, "Reels / TikTok"),
+    PORTRAIT_4_5("4_5", "4:5", 4f / 5f, "IG Feed"),
+    SQUARE_1_1("1_1", "1:1", 1f, "Square"),
+    WIDE_16_9("16_9", "16:9", 16f / 9f, "YouTube")
+}
+
+enum class CaptionStylePreset(
+    val id: String,
+    val label: String
+) {
+    BOLD_POP("BOLD_POP", "Bold Pop"),
+    NEON_GLOW("NEON_GLOW", "Neon Glow"),
+    CINEMATIC_BOX("CINEMATIC_BOX", "Cinema Box"),
+    MINIMAL_OUTLINE("MINIMAL_OUTLINE", "Minimal")
+}
+
 data class TrendingTrack(
     val id: String,
     val title: String,
@@ -189,30 +231,176 @@ data class StudioTemplate(
     val id: String,
     val title: String,
     val subtitle: String,
+    val category: String,
     @DrawableRes val imageRes: Int,
     val preset: EffectPreset,
+    val motionEffect: MotionEffect,
+    val aspectRatio: AspectRatioPreset,
     val trackId: String,
+    val durationSec: Int,
+    val clipsCount: Int,
+    val speed: Float,
+    val filmGrain: Float,
+    val letterbox: Boolean,
+    val captionStyle: CaptionStylePreset,
+    val defaultCaption: String,
     val goalHint: String
 )
 
+val TEMPLATE_CATEGORIES = listOf("All", "Trending", "Beat Sync", "Velocity", "Vlog", "Retro", "Glitch")
+
 val STUDIO_TEMPLATES = listOf(
     StudioTemplate(
+        id = "tpl_velocity_drift",
+        title = "Midnight Velocity",
+        subtitle = "Electro • 128 BPM",
+        category = "Velocity",
+        imageRes = R.drawable.img_template_velocity,
+        preset = EffectPreset.CYBER_NEON,
+        motionEffect = MotionEffect.ZOOM_BEAT,
+        aspectRatio = AspectRatioPreset.REEL_9_16,
+        trackId = "hyper_beat",
+        durationSec = 12,
+        clipsCount = 8,
+        speed = 1.5f,
+        filmGrain = 0.08f,
+        letterbox = false,
+        captionStyle = CaptionStylePreset.NEON_GLOW,
+        defaultCaption = "NIGHT DRIFT ENERGY",
+        goalHint = "High-energy velocity speed ramp reel synced to bass drops"
+    ),
+    StudioTemplate(
+        id = "tpl_festival_glitch",
+        title = "Drop Flash Glitch",
+        subtitle = "Beat Drop • 128 BPM",
+        category = "Glitch",
+        imageRes = R.drawable.img_template_glitch,
+        preset = EffectPreset.VIBRANT_POP,
+        motionEffect = MotionEffect.RGB_GLITCH,
+        aspectRatio = AspectRatioPreset.REEL_9_16,
+        trackId = "hyper_beat",
+        durationSec = 10,
+        clipsCount = 9,
+        speed = 1.25f,
+        filmGrain = 0.10f,
+        letterbox = false,
+        captionStyle = CaptionStylePreset.BOLD_POP,
+        defaultCaption = "WAIT FOR THE DROP",
+        goalHint = "Concert laser RGB glitch beat-sync reel with flash cuts"
+    ),
+    StudioTemplate(
+        id = "tpl_vintage_cafe",
+        title = "35mm Rainy Story",
+        subtitle = "Lo-Fi • 92 BPM",
+        category = "Retro",
+        imageRes = R.drawable.img_template_vintage,
+        preset = EffectPreset.DREAMY_WARM,
+        motionEffect = MotionEffect.CINEMA_FADE,
+        aspectRatio = AspectRatioPreset.REEL_9_16,
+        trackId = "golden_breeze",
+        durationSec = 15,
+        clipsCount = 5,
+        speed = 0.75f,
+        filmGrain = 0.35f,
+        letterbox = true,
+        captionStyle = CaptionStylePreset.CINEMATIC_BOX,
+        defaultCaption = "rainy evening thoughts",
+        goalHint = "Slow-motion 35mm nostalgic film aesthetic vlog with grain"
+    ),
+    StudioTemplate(
         id = "tpl_cyber",
-        title = "Neon Night Reel",
-        subtitle = "Cyber Neon • 118 BPM",
+        title = "Neon Beat Cuts",
+        subtitle = "Synthwave • 118 BPM",
+        category = "Beat Sync",
         imageRes = R.drawable.img_template_cinematic,
         preset = EffectPreset.CYBER_NEON,
+        motionEffect = MotionEffect.FLASH_CUT,
+        aspectRatio = AspectRatioPreset.REEL_9_16,
         trackId = "midnight_synth",
-        goalHint = "Fast-paced cyberpunk night street reel with bold contrast"
+        durationSec = 12,
+        clipsCount = 6,
+        speed = 1.0f,
+        filmGrain = 0.12f,
+        letterbox = false,
+        captionStyle = CaptionStylePreset.NEON_GLOW,
+        defaultCaption = "CITY LIGHTS",
+        goalHint = "Fast-paced cyberpunk night street reel with flash transitions"
     ),
     StudioTemplate(
         id = "tpl_golden",
-        title = "Golden Coast Story",
-        subtitle = "Golden Hour • 92 BPM",
+        title = "Golden Coast Vlog",
+        subtitle = "Chill • 92 BPM",
+        category = "Vlog",
         imageRes = R.drawable.img_template_golden,
         preset = EffectPreset.GOLDEN_HOUR,
+        motionEffect = MotionEffect.KEN_BURNS,
+        aspectRatio = AspectRatioPreset.REEL_9_16,
         trackId = "golden_breeze",
-        goalHint = "Warm aesthetic coastal travel vlog with relaxed storytelling"
+        durationSec = 18,
+        clipsCount = 5,
+        speed = 1.0f,
+        filmGrain = 0.05f,
+        letterbox = false,
+        captionStyle = CaptionStylePreset.MINIMAL_OUTLINE,
+        defaultCaption = "chasing golden hour",
+        goalHint = "Warm aesthetic coastal travel vlog with smooth zoom transitions"
+    ),
+    StudioTemplate(
+        id = "tpl_shake_hype",
+        title = "Hype Shake Edit",
+        subtitle = "Electro • 128 BPM",
+        category = "Trending",
+        imageRes = R.drawable.img_studio_banner,
+        preset = EffectPreset.MOODY_TEAL,
+        motionEffect = MotionEffect.SHAKE,
+        aspectRatio = AspectRatioPreset.REEL_9_16,
+        trackId = "midnight_synth",
+        durationSec = 9,
+        clipsCount = 7,
+        speed = 1.25f,
+        filmGrain = 0.06f,
+        letterbox = false,
+        captionStyle = CaptionStylePreset.BOLD_POP,
+        defaultCaption = "MAIN CHARACTER",
+        goalHint = "Bold camera-shake trend template synced to heavy kicks"
+    ),
+    StudioTemplate(
+        id = "tpl_noir_cinema",
+        title = "Film Noir Drama",
+        subtitle = "Ambient • 84 BPM",
+        category = "Retro",
+        imageRes = R.drawable.img_template_vintage,
+        preset = EffectPreset.FILM_NOIR,
+        motionEffect = MotionEffect.CINEMA_FADE,
+        aspectRatio = AspectRatioPreset.PORTRAIT_4_5,
+        trackId = "cinema_horizon",
+        durationSec = 14,
+        clipsCount = 4,
+        speed = 0.75f,
+        filmGrain = 0.42f,
+        letterbox = true,
+        captionStyle = CaptionStylePreset.CINEMATIC_BOX,
+        defaultCaption = "SCENE 01 // MEMORY",
+        goalHint = "High-contrast monochrome cinema reel with letterbox bars"
+    ),
+    StudioTemplate(
+        id = "tpl_beat_travel",
+        title = "Monsoon Beat Recap",
+        subtitle = "Indie • 104 BPM",
+        category = "Trending",
+        imageRes = R.drawable.img_template_golden,
+        preset = EffectPreset.VIBRANT_POP,
+        motionEffect = MotionEffect.ZOOM_BEAT,
+        aspectRatio = AspectRatioPreset.REEL_9_16,
+        trackId = "monsoon_groove",
+        durationSec = 16,
+        clipsCount = 6,
+        speed = 1.0f,
+        filmGrain = 0.04f,
+        letterbox = false,
+        captionStyle = CaptionStylePreset.BOLD_POP,
+        defaultCaption = "WEEKEND RECAP",
+        goalHint = "Vibrant beat-synced recap template for reels and shorts"
     )
 )
 
