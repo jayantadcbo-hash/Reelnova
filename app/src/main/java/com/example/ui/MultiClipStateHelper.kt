@@ -196,4 +196,35 @@ object MultiClipStateHelper {
             durationSec = (updatedList.sumOf { it.trimmedDurationMs } / 1000L).toInt().coerceAtLeast(3)
         )
     }
+
+    fun applyTransitionToAll(
+        state: EditorDraftState,
+        transition: com.example.data.ClipTransition,
+        durationMs: Long
+    ): EditorDraftState {
+        val list = effectiveClips(state).map {
+            it.copy(transition = transition, transitionDurationMs = durationMs.coerceIn(150L, 1200L))
+        }
+        return state.copy(clips = list)
+    }
+
+    fun addOverlay(state: EditorDraftState, overlay: com.example.data.CanvasOverlay): EditorDraftState =
+        state.copy(
+            overlays = state.overlays + overlay,
+            selectedOverlayId = overlay.id
+        )
+
+    fun updateOverlay(
+        state: EditorDraftState,
+        overlayId: String,
+        updater: (com.example.data.CanvasOverlay) -> com.example.data.CanvasOverlay
+    ): EditorDraftState = state.copy(
+        overlays = state.overlays.map { if (it.id == overlayId) updater(it) else it }
+    )
+
+    fun deleteOverlay(state: EditorDraftState, overlayId: String): EditorDraftState {
+        val remaining = state.overlays.filterNot { it.id == overlayId }
+        val nextSelected = if (state.selectedOverlayId == overlayId) remaining.lastOrNull()?.id else state.selectedOverlayId
+        return state.copy(overlays = remaining, selectedOverlayId = nextSelected)
+    }
 }

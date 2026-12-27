@@ -194,6 +194,7 @@ private fun AuthenticatedStudioShell(
     val defaultQuality by viewModel.defaultQuality.collectAsStateWithLifecycle()
     val projectsState by viewModel.projectsState.collectAsStateWithLifecycle()
     val editorState by viewModel.editorState.collectAsStateWithLifecycle()
+    val canUndo by viewModel.canUndo.collectAsStateWithLifecycle()
     val assistantMessagesState by viewModel.assistantMessagesState.collectAsStateWithLifecycle()
     val streamingAssistantText by viewModel.streamingAssistantText.collectAsStateWithLifecycle()
     val isAssistantBusy by viewModel.isAssistantBusy.collectAsStateWithLifecycle()
@@ -248,7 +249,7 @@ private fun AuthenticatedStudioShell(
     }
 
     val multiClipPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 50)
     ) { uris ->
         if (uris.isNotEmpty()) {
             scope.launch {
@@ -381,6 +382,15 @@ private fun AuthenticatedStudioShell(
                     onToggleMuteSelectedClip = viewModel::toggleMuteSelectedClip,
                     onDeleteSelectedClip = viewModel::deleteSelectedClip,
                     onUpdateSelectedClipDurationMs = viewModel::updateSelectedClipDurationMs,
+                    canUndo = canUndo,
+                    onUndo = viewModel::undoLastEdit,
+                    onAddOverlay = viewModel::addOverlay,
+                    onSelectOverlay = viewModel::selectOverlay,
+                    onDeleteOverlay = viewModel::deleteOverlay,
+                    onUpdateOverlay = viewModel::updateOverlay,
+                    onUpdateSelectedTransition = viewModel::updateSelectedClipTransition,
+                    onUpdateTransitionDuration = viewModel::updateSelectedClipTransitionDuration,
+                    onApplyTransitionToAll = viewModel::applyTransitionToAll,
                     onBack = { isEditorOpen = false },
                     initialToolId = editorInitialTool
                 )

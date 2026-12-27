@@ -116,12 +116,24 @@ import com.example.data.EffectPreset
 import com.example.data.MotionEffect
 import com.example.data.SocialPlatform
 import com.example.data.TRENDING_TRACKS
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import com.example.data.CanvasOverlay
+import com.example.data.ClipTransition
+import com.example.data.OverlayType
 import com.example.media.MediaProcessor
 import com.example.media.MusicPreviewPlayer
 import com.example.media.ScriptTtsPlayer
 import com.example.media.VideoExportEngine
 import com.example.media.VoiceoverRecorder
+import java.util.UUID
+import kotlin.math.roundToInt
 import com.example.ui.theme.CyberMint
 import com.example.ui.theme.ElectricCoral
 import com.example.ui.theme.ObsidianBg
@@ -139,7 +151,7 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.sin
 
-private enum class EditorToolTab { EDIT, FX, EFFECTS, CAPTION, MUSIC, VOICE }
+private enum class EditorToolTab { EDIT, OVERLAY, TRANSITIONS, FX, EFFECTS, CAPTION, MUSIC, VOICE }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -192,6 +204,15 @@ fun EditorScreen(
     onDeleteSelectedClip: () -> Unit = {},
     onUpdateSelectedClipDurationMs: (Long) -> Unit = {},
     onSetLastExportedMedia: (android.net.Uri?, String) -> Unit = { uri, _ -> onSetLastExportedUri(uri) },
+    canUndo: Boolean = false,
+    onUndo: () -> Unit = {},
+    onAddOverlay: (CanvasOverlay) -> Unit = {},
+    onSelectOverlay: (String) -> Unit = {},
+    onDeleteOverlay: (String) -> Unit = {},
+    onUpdateOverlay: (String, (CanvasOverlay) -> CanvasOverlay) -> Unit = { _, _ -> },
+    onUpdateSelectedTransition: (ClipTransition) -> Unit = {},
+    onUpdateTransitionDuration: (Long) -> Unit = {},
+    onApplyTransitionToAll: (ClipTransition, Long) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -263,6 +284,29 @@ fun EditorScreen(
             voiceRecorder.release()
             ttsPlayer.release()
             VideoExportEngine.cancelActiveExport()
+        }
+    }
+
+    val pipPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val bmp = MediaProcessor.loadPreviewBitmap(context, uri, isVideo = false, maxDimension = 640)
+                if (bmp != null) {
+                    onAddOverlay(
+                        CanvasOverlay(
+                            id = UUID.randomUUID().toString(),
+                            type = OverlayType.PHOTO_PIP,
+                            bitmap = bmp,
+                            posX = 0.5f,
+                            posY = 0.35f,
+                            scale = 1.0f
+                        )
+                    )
+                    onShowMessage("Added Photo PiP overlay! Drag it on the preview.")
+                }
+            }
         }
     }
 
@@ -365,6 +409,7 @@ fun EditorScreen(
             VideoExportEngine.exportMultiClipMp4(
                 context = context,
                 clips = exportClips,
+                overlays = state.overlays,
                 aspectRatio = state.aspectRatio,
                 motionEffect = state.motionEffect,
                 globalBrightness = state.brightness,
@@ -438,6 +483,11 @@ fun EditorScreen(
                         modifier = Modifier.weight(1f)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (canUndo) {
+                            IconButton(onClick = onUndo, modifier = Modifier.testTag("editor_undo_btn")) {
+                                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo", tint = TextPrimary)
+                            }
+                        }
                         IconButton(onClick = onPickPhoto, modifier = Modifier.testTag("editor_pick_photo")) {
                             Icon(Icons.Rounded.Image, contentDescription = strings.pickPhoto, tint = TextSecondary)
                         }
@@ -709,6 +759,127 @@ fun EditorScreen(
                                 }
                             }
 
+                            // Live Interactive Draggable Multi-Layer Overlays (Text, Stickers, Photo PiP)
+                            if (state.overlays.isNotEmpty()) {
+                                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                    val wPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+                                    val hPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+                                    val visibleLayers = state.overlays.filter {
+                                        playheadFraction in it.startFraction..it.endFraction || !isPreviewPlaying
+                                    }
+                                    visibleLayers.forEach { layer ->
+                                        val isSelectedLayer = layer.id == state.selectedOverlayId
+                                        Box(
+                                            modifier = Modifier
+                                                .offset {
+                                                    IntOffset(
+                                                        x = ((layer.posX - 0.5f) * wPx).roundToInt(),
+                                                        y = ((layer.posY - 0.5f) * hPx).roundToInt()
+                                                    )
+                                                }
+                                                .align(Alignment.Center)
+                                                .border(
+                                                    width = if (isSelectedLayer) 1.5.dp else 0.dp,
+                                                    color = if (isSelectedLayer) Color(0xFF17D4E5) else Color.Transparent,
+                                                    shape = RoundedCornerShape(8.dp)
+                                                )
+                                                .pointerInput(layer.id) {
+                                                    detectDragGestures(
+                                                        onDragStart = { onSelectOverlay(layer.id) },
+                                                        onDrag = { change, dragAmount ->
+                                                            change.consume()
+                                                            onUpdateOverlay(layer.id) { current ->
+                                                                current.copy(
+                                                                    posX = (current.posX + dragAmount.x / wPx).coerceIn(0.06f, 0.94f),
+                                                                    posY = (current.posY + dragAmount.y / hPx).coerceIn(0.06f, 0.94f)
+                                                                )
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                                .clickable { onSelectOverlay(layer.id) }
+                                                .padding(4.dp)
+                                                .graphicsLayer {
+                                                    scaleX = layer.scale
+                                                    scaleY = layer.scale
+                                                    alpha = layer.opacity
+                                                }
+                                        ) {
+                                            when (layer.type) {
+                                                OverlayType.PHOTO_PIP -> {
+                                                    if (layer.bitmap != null) {
+                                                        Image(
+                                                            bitmap = layer.bitmap.asImageBitmap(),
+                                                            contentDescription = "Photo overlay",
+                                                            modifier = Modifier
+                                                                .size(84.dp)
+                                                                .clip(RoundedCornerShape(10.dp)),
+                                                            contentScale = ContentScale.Crop
+                                                        )
+                                                    }
+                                                }
+                                                OverlayType.STICKER -> {
+                                                    val isBadge = layer.text.length > 2 && layer.text.all { it.code < 128 }
+                                                    if (isBadge) {
+                                                        Surface(
+                                                            shape = RoundedCornerShape(10.dp),
+                                                            color = ElectricCoral
+                                                        ) {
+                                                            Text(
+                                                                text = layer.text,
+                                                                style = MaterialTheme.typography.labelLarge,
+                                                                color = Color.White,
+                                                                fontWeight = FontWeight.Bold,
+                                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                            )
+                                                        }
+                                                    } else {
+                                                        Text(
+                                                            text = layer.text.ifBlank { "✨" },
+                                                            style = MaterialTheme.typography.headlineLarge
+                                                        )
+                                                    }
+                                                }
+                                                OverlayType.TEXT -> {
+                                                    val txtColor = Color(layer.colorArgb)
+                                                    if (layer.captionStyle == CaptionStylePreset.CINEMATIC_BOX) {
+                                                        Surface(
+                                                            shape = RoundedCornerShape(8.dp),
+                                                            color = Color.Black.copy(alpha = 0.72f)
+                                                        ) {
+                                                            Text(
+                                                                text = layer.text.ifBlank { "Text" },
+                                                                style = MaterialTheme.typography.titleMedium,
+                                                                color = txtColor,
+                                                                fontWeight = FontWeight.Bold,
+                                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                            )
+                                                        }
+                                                    } else {
+                                                        Text(
+                                                            text = layer.text.ifBlank { "Text" },
+                                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                                shadow = Shadow(
+                                                                    color = if (layer.captionStyle == CaptionStylePreset.NEON_GLOW) {
+                                                                        Color(0xFF17D4E5)
+                                                                    } else {
+                                                                        Color.Black.copy(alpha = 0.9f)
+                                                                    },
+                                                                    offset = Offset(0f, 2f),
+                                                                    blurRadius = if (layer.captionStyle == CaptionStylePreset.NEON_GLOW) 16f else 6f
+                                                                )
+                                                            ),
+                                                            color = txtColor,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             // Top Badges: Ratio + Preset + Quality
                             Row(
                                 modifier = Modifier
@@ -956,6 +1127,8 @@ fun EditorScreen(
             // CapCut Scrollable Tool Tab Strip
             item {
                 val tabs = listOf(
+                    Triple(EditorToolTab.OVERLAY, "Overlay", Icons.Rounded.Layers),
+                    Triple(EditorToolTab.TRANSITIONS, "Transitions", Icons.Rounded.AutoAwesome),
                     Triple(EditorToolTab.FX, "Motion FX", Icons.Rounded.AutoAwesomeMotion),
                     Triple(EditorToolTab.EDIT, "Edit", Icons.Rounded.ContentCut),
                     Triple(EditorToolTab.EFFECTS, strings.effectsTab, Icons.Rounded.Tune),
@@ -1005,6 +1178,63 @@ fun EditorScreen(
             // Active Tool Panel
             item {
                 when (activeTab) {
+                    EditorToolTab.OVERLAY -> {
+                        OverlayLayersPanel(
+                            overlays = state.overlays,
+                            selectedOverlayId = state.selectedOverlayId,
+                            totalDurationSec = effectiveDurationSec,
+                            onAddTextOverlay = {
+                                onAddOverlay(
+                                    CanvasOverlay(
+                                        id = UUID.randomUUID().toString(),
+                                        type = OverlayType.TEXT,
+                                        text = "New Text",
+                                        posX = 0.5f,
+                                        posY = 0.42f,
+                                        scale = 1.0f
+                                    )
+                                )
+                            },
+                            onAddStickerOverlay = { sticker ->
+                                onAddOverlay(
+                                    CanvasOverlay(
+                                        id = UUID.randomUUID().toString(),
+                                        type = OverlayType.STICKER,
+                                        text = sticker,
+                                        posX = 0.5f,
+                                        posY = 0.30f,
+                                        scale = 1.0f
+                                    )
+                                )
+                            },
+                            onAddPhotoPipOverlay = {
+                                pipPickerLauncher.launch(
+                                    androidx.activity.result.PickVisualMediaRequest(
+                                        ActivityResultContracts.PickVisualMedia.ImageOnly
+                                    )
+                                )
+                            },
+                            onSelectOverlay = onSelectOverlay,
+                            onDeleteOverlay = onDeleteOverlay,
+                            onUpdateOverlay = onUpdateOverlay
+                        )
+                    }
+
+                    EditorToolTab.TRANSITIONS -> {
+                        val allClips = MultiClipStateHelper.effectiveClips(state)
+                        val activeClip = allClips.firstOrNull { it.id == state.selectedClipId } ?: allClips.first()
+                        TransitionsPanel(
+                            selectedTransition = activeClip.transition,
+                            transitionDurationMs = activeClip.transitionDurationMs,
+                            onSelectTransition = onUpdateSelectedTransition,
+                            onTransitionDurationChange = onUpdateTransitionDuration,
+                            onApplyToAll = {
+                                onApplyTransitionToAll(activeClip.transition, activeClip.transitionDurationMs)
+                                onShowMessage("Applied '${activeClip.transition.label}' to all ${allClips.size} clips!")
+                            }
+                        )
+                    }
+
                     EditorToolTab.FX -> {
                         CapCutMotionFxPanel(
                             state = state,

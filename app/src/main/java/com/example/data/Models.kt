@@ -419,6 +419,42 @@ data class AiAutoEditPlan(
     val aiSummary: String
 )
 
+enum class ClipTransition(
+    val id: String,
+    val label: String,
+    val accentColor: Color
+) {
+    NONE("NONE", "None", Color(0xFF7B7B99)),
+    FADE_BLACK("FADE_BLACK", "Fade Black", Color(0xFF334155)),
+    FLASH_WHITE("FLASH_WHITE", "White Flash", Color(0xFFF59E0B)),
+    ZOOM_PUNCH("ZOOM_PUNCH", "Zoom Punch", Color(0xFF00B8CC)),
+    SLIDE_LEFT("SLIDE_LEFT", "Slide Left", Color(0xFF7C5CFF))
+}
+
+enum class OverlayType { TEXT, STICKER, PHOTO_PIP }
+
+data class CanvasOverlay(
+    val id: String,
+    val type: OverlayType,
+    val text: String = "",
+    val bitmap: android.graphics.Bitmap? = null,
+    val colorArgb: Int = 0xFFFFFFFF.toInt(),
+    val captionStyle: CaptionStylePreset = CaptionStylePreset.BOLD_POP,
+    val posX: Float = 0.5f, // 0f..1f relative to canvas width
+    val posY: Float = 0.5f, // 0f..1f relative to canvas height
+    val scale: Float = 1.0f, // 0.4f..2.5f
+    val opacity: Float = 1.0f, // 0.1f..1f
+    val startFraction: Float = 0f, // 0f..1f of total video timeline
+    val endFraction: Float = 1f, // 0f..1f of total video timeline
+)
+
+val STICKER_PRESETS = listOf(
+    "🔥", "✨", "❤️", "💯",
+    "⚡", "😂", "🎵", "👑",
+    "⭐", "🎬", "🚀", "💥",
+    "NEW", "VIRAL", "WAIT!", "LIKE"
+)
+
 data class TimelineClip(
     val id: String,
     val uri: android.net.Uri? = null,
@@ -434,6 +470,8 @@ data class TimelineClip(
     val flipHorizontal: Boolean = false,
     val muteAudio: Boolean = false,
     val effectPreset: EffectPreset = EffectPreset.ORIGINAL,
+    val transition: ClipTransition = ClipTransition.NONE,
+    val transitionDurationMs: Long = 450L,
     val textOverlay: String = ""
 ) {
     val trimmedDurationMs: Long

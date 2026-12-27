@@ -10,7 +10,9 @@ import com.example.core.PreferencesStore
 import com.example.data.AiEngineRepository
 import com.example.data.AspectRatioPreset
 import com.example.data.AssistantMessage
+import com.example.data.CanvasOverlay
 import com.example.data.CaptionStylePreset
+import com.example.data.ClipTransition
 import com.example.data.CreativeProject
 import com.example.data.EffectPreset
 import com.example.data.MotionEffect
@@ -97,6 +99,8 @@ data class EditorDraftState(
     val isSavingCloud: Boolean = false,
     val clips: List<TimelineClip> = emptyList(),
     val selectedClipId: String? = null,
+    val overlays: List<CanvasOverlay> = emptyList(),
+    val selectedOverlayId: String? = null,
 ) {
     fun captionWithTags(): String = buildString {
         if (caption.isNotBlank()) append(caption.trim())
@@ -132,6 +136,23 @@ class MainViewModel(
         )
     )
     val editorState: StateFlow<EditorDraftState> = _editorState.asStateFlow()
+
+    private val undoStack = ArrayDeque<EditorDraftState>()
+    private val _canUndo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+
+    private fun pushUndoSnapshot() {
+        if (undoStack.size >= 15) undoStack.removeFirst()
+        undoStack.addLast(_editorState.value)
+        _canUndo.value = undoStack.isNotEmpty()
+    }
+
+    fun undoLastEdit() {
+        if (undoStack.isNotEmpty()) {
+            _editorState.value = undoStack.removeLast()
+            _canUndo.value = undoStack.isNotEmpty()
+        }
+    }
 
     private val _streamingAssistantText = MutableStateFlow<String?>(null)
     val streamingAssistantText: StateFlow<String?> = _streamingAssistantText.asStateFlow()
@@ -374,32 +395,76 @@ class MainViewModel(
     fun bumpBeatSplit() = _editorState.update { current ->
         MultiClipStateHelper.splitSelected(current)
     }
-    fun addClips(newClips: List<TimelineClip>) = _editorState.update { current ->
-        MultiClipStateHelper.addClips(current, newClips)
+    fun addClips(newClips: List<TimelineClip>) {
+        pushUndoSnapshot()
+        _editorState.update { current -> MultiClipStateHelper.addClips(current, newClips) }
     }
     fun selectClip(clipId: String) = _editorState.update { current ->
         MultiClipStateHelper.selectClip(current, clipId)
     }
-    fun splitSelectedClip() = _editorState.update { current ->
-        MultiClipStateHelper.splitSelected(current)
+    fun splitSelectedClip() {
+        pushUndoSnapshot()
+        _editorState.update { current -> MultiClipStateHelper.splitSelected(current) }
     }
-    fun duplicateSelectedClip() = _editorState.update { current ->
-        MultiClipStateHelper.duplicateSelected(current)
+    fun duplicateSelectedClip() {
+        pushUndoSnapshot()
+        _editorState.update { current -> MultiClipStateHelper.duplicateSelected(current) }
     }
-    fun moveSelectedClipLeft() = _editorState.update { current ->
-        MultiClipStateHelper.moveSelected(current, -1)
+    fun moveSelectedClipLeft() {
+        pushUndoSnapshot()
+        _editorState.update { current -> MultiClipStateHelper.moveSelected(current, -1) }
     }
-    fun moveSelectedClipRight() = _editorState.update { current ->
-        MultiClipStateHelper.moveSelected(current, +1)
+    fun moveSelectedClipRight() {
+        pushUndoSnapshot()
+        _editorState.update { current -> MultiClipStateHelper.moveSelected(current, +1) }
     }
-    fun toggleMuteSelectedClip() = _editorState.update { current ->
-        MultiClipStateHelper.toggleMuteSelected(current)
+    fun toggleMuteSelectedClip() {
+        pushUndoSnapshot()
+        _editorState.update { current -> MultiClipStateHelper.toggleMuteSelected(current) }
     }
-    fun deleteSelectedClip() = _editorState.update { current ->
-        MultiClipStateHelper.deleteSelected(current)
+    fun deleteSelectedClip() {
+        pushUndoSnapshot()
+        _editorState.update { current -> MultiClipStateHelper.deleteSelected(current) }
     }
     fun updateSelectedClipDurationMs(durationMs: Long) = _editorState.update { current ->
         MultiClipStateHelper.updateSelectedDurationMs(current, durationMs)
+    }
+    fun updateSelectedClipTransition(transition: ClipTransition) {
+        pushUndoSnapshot()
+        _editorState.update { current ->
+            val ensured = if (current.clips.isEmpty()) {
+                current.copy(clips = MultiClipStateHelper.effectiveClips(current))
+            } else current
+            MultiClipStateHelper.syncSelectedClip(ensured) { it.copy(transition = transition) }
+        }
+    }
+    fun updateSelectedClipTransitionDuration(durationMs: Long) = _editorState.update { current ->
+        val ensured = if (current.clips.isEmpty()) {
+            current.copy(clips = MultiClipStateHelper.effectiveClips(current))
+        } else current
+        MultiClipStateHelper.syncSelectedClip(ensured) {
+            it.copy(transitionDurationMs = durationMs.coerceIn(150L, 1200L))
+        }
+    }
+    fun applyTransitionToAll(transition: ClipTransition, durationMs: Long) {
+        pushUndoSnapshot()
+        _editorState.update { current ->
+            MultiClipStateHelper.applyTransitionToAll(current, transition, durationMs)
+        }
+    }
+    fun addOverlay(overlay: CanvasOverlay) {
+        pushUndoSnapshot()
+        _editorState.update { current -> MultiClipStateHelper.addOverlay(current, overlay) }
+    }
+    fun selectOverlay(overlayId: String) = _editorState.update { current ->
+        current.copy(selectedOverlayId = overlayId)
+    }
+    fun deleteOverlay(overlayId: String) {
+        pushUndoSnapshot()
+        _editorState.update { current -> MultiClipStateHelper.deleteOverlay(current, overlayId) }
+    }
+    fun updateOverlay(overlayId: String, updater: (CanvasOverlay) -> CanvasOverlay) = _editorState.update { current ->
+        MultiClipStateHelper.updateOverlay(current, overlayId, updater)
     }
     fun updateHashtagsFromRaw(raw: String) {
         val parsed = raw.split(Regex("[\\s,]+"))

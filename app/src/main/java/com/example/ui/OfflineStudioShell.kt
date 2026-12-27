@@ -105,6 +105,21 @@ fun OfflineStudioShell(
             )
         )
     }
+    val undoStack = remember { ArrayDeque<EditorDraftState>() }
+    var canUndo by remember { mutableStateOf(false) }
+
+    fun pushUndo() {
+        if (undoStack.size >= 15) undoStack.removeFirst()
+        undoStack.addLast(editorState)
+        canUndo = undoStack.isNotEmpty()
+    }
+
+    fun undoEdit() {
+        if (undoStack.isNotEmpty()) {
+            editorState = undoStack.removeLast()
+            canUndo = undoStack.isNotEmpty()
+        }
+    }
 
     val cloudRequiredMessage = remember(language) {
         when (language) {
@@ -207,7 +222,7 @@ fun OfflineStudioShell(
     }
 
     val multiClipPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 50)
     ) { uris ->
         if (uris.isNotEmpty()) {
             scope.launch {
@@ -376,6 +391,41 @@ fun OfflineStudioShell(
                     onDeleteSelectedClip = { editorState = MultiClipStateHelper.deleteSelected(editorState) },
                     onUpdateSelectedClipDurationMs = { ms ->
                         editorState = MultiClipStateHelper.updateSelectedDurationMs(editorState, ms)
+                    },
+                    canUndo = canUndo,
+                    onUndo = ::undoEdit,
+                    onAddOverlay = { overlay ->
+                        pushUndo()
+                        editorState = MultiClipStateHelper.addOverlay(editorState, overlay)
+                    },
+                    onSelectOverlay = { id -> editorState = editorState.copy(selectedOverlayId = id) },
+                    onDeleteOverlay = { id ->
+                        pushUndo()
+                        editorState = MultiClipStateHelper.deleteOverlay(editorState, id)
+                    },
+                    onUpdateOverlay = { id, updater ->
+                        editorState = MultiClipStateHelper.updateOverlay(editorState, id, updater)
+                    },
+                    onUpdateSelectedTransition = { transition ->
+                        pushUndo()
+                        val ensured = if (editorState.clips.isEmpty()) {
+                            editorState.copy(clips = MultiClipStateHelper.effectiveClips(editorState))
+                        } else editorState
+                        editorState = MultiClipStateHelper.syncSelectedClip(ensured) {
+                            it.copy(transition = transition)
+                        }
+                    },
+                    onUpdateTransitionDuration = { ms ->
+                        val ensured = if (editorState.clips.isEmpty()) {
+                            editorState.copy(clips = MultiClipStateHelper.effectiveClips(editorState))
+                        } else editorState
+                        editorState = MultiClipStateHelper.syncSelectedClip(ensured) {
+                            it.copy(transitionDurationMs = ms.coerceIn(150L, 1200L))
+                        }
+                    },
+                    onApplyTransitionToAll = { transition, ms ->
+                        pushUndo()
+                        editorState = MultiClipStateHelper.applyTransitionToAll(editorState, transition, ms)
                     },
                     onBack = { isEditorOpen = false },
                     initialToolId = editorInitialTool
