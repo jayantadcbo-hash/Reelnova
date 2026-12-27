@@ -62,6 +62,21 @@ jobs:
           echo "Installed build-tools:"
           ls -la "$SDK_ROOT/build-tools" || true
 
+      - name: Restore google-services.json from secret (optional)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "Restoring app/google-services.json from GitHub Secret..."
+            if echo "$GOOGLE_SERVICES_JSON" | grep -q '"project_info"'; then
+              printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            else
+              printf '%s' "$GOOGLE_SERVICES_JSON" | base64 --decode > app/google-services.json
+            fi
+          elif [ ! -f app/google-services.json ]; then
+            echo "Note: app/google-services.json not present; building APK without Firebase config."
+          fi
+
       - name: Generate temporary CI debug keystore
         run: |
           if [ ! -f debug.keystore ]; then
