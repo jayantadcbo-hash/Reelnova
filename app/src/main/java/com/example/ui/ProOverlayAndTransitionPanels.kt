@@ -50,8 +50,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.CanvasOverlay
 import com.example.data.CaptionStylePreset
+import com.example.data.ChromaKeyColor
 import com.example.data.ClipTransition
+import com.example.data.OverlayAnimation
 import com.example.data.OverlayType
+import com.example.data.PipMaskShape
 import com.example.data.STICKER_PRESETS
 import com.example.ui.theme.ElectricCoral
 import com.example.ui.theme.StudioError
@@ -324,6 +327,75 @@ fun OverlayLayersPanel(
                         }
                     }
 
+                    if (selected.type == OverlayType.PHOTO_PIP) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Mask Shape", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(PipMaskShape.entries, key = { it.id }) { shape ->
+                                    FilterChip(
+                                        selected = selected.maskShape == shape,
+                                        onClick = { onUpdateOverlay(selected.id) { it.copy(maskShape = shape) } },
+                                        label = { Text(shape.label) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = ElectricCoral.copy(alpha = 0.2f),
+                                            selectedLabelColor = TextPrimary
+                                        ),
+                                        modifier = Modifier.testTag("pip_mask_${shape.id}")
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Chroma Key (Remove Screen BG)", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(ChromaKeyColor.entries, key = { it.id }) { keyColor ->
+                                    FilterChip(
+                                        selected = selected.chromaKey == keyColor,
+                                        onClick = { onUpdateOverlay(selected.id) { it.copy(chromaKey = keyColor) } },
+                                        label = { Text(keyColor.label) },
+                                        leadingIcon = if (keyColor != ChromaKeyColor.NONE) {
+                                            {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(12.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Color(keyColor.colorArgb))
+                                                        .border(1.dp, StudioOutlineSubtle, CircleShape)
+                                                )
+                                            }
+                                        } else null,
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = ElectricCoral.copy(alpha = 0.2f),
+                                            selectedLabelColor = TextPrimary
+                                        ),
+                                        modifier = Modifier.testTag("pip_chroma_${keyColor.id}")
+                                    )
+                                }
+                            }
+                        }
+
+                        if (selected.chromaKey != ChromaKeyColor.NONE) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("Key Strength", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                                Slider(
+                                    value = selected.chromaStrength,
+                                    onValueChange = { str ->
+                                        onUpdateOverlay(selected.id) { it.copy(chromaStrength = str.coerceIn(0.05f, 0.95f)) }
+                                    },
+                                    valueRange = 0.05f..0.95f,
+                                    colors = SliderDefaults.colors(thumbColor = ElectricCoral, activeTrackColor = ElectricCoral),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text("${(selected.chromaStrength * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                            }
+                        }
+                    }
+
                     // Scale Slider
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -356,6 +428,46 @@ fun OverlayLayersPanel(
                             modifier = Modifier.weight(1f)
                         )
                         Text("${(selected.opacity * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                    }
+
+                    // Animation Preset Chips (Keyframe In / Loop)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Animation", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(OverlayAnimation.entries, key = { it.id }) { anim ->
+                                FilterChip(
+                                    selected = selected.animation == anim,
+                                    onClick = { onUpdateOverlay(selected.id) { it.copy(animation = anim) } },
+                                    label = { Text(anim.label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = ElectricCoral.copy(alpha = 0.2f),
+                                        selectedLabelColor = TextPrimary
+                                    ),
+                                    modifier = Modifier.testTag("overlay_anim_${anim.id}")
+                                )
+                            }
+                        }
+                    }
+
+                    // Quick Position Alignment Grid
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Quick Position", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val presets = listOf(
+                                Triple("Top", 0.5f, 0.18f),
+                                Triple("Center", 0.5f, 0.5f),
+                                Triple("Bottom", 0.5f, 0.80f),
+                                Triple("Top Left", 0.22f, 0.18f),
+                                Triple("Top Right", 0.78f, 0.18f),
+                            )
+                            items(presets, key = { it.first }) { (label, px, py) ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { onUpdateOverlay(selected.id) { it.copy(posX = px, posY = py) } },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
                     }
 
                     // Visibility Timing RangeSlider

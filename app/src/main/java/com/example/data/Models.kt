@@ -433,6 +433,45 @@ enum class ClipTransition(
 
 enum class OverlayType { TEXT, STICKER, PHOTO_PIP }
 
+enum class OverlayAnimation(val id: String, val label: String) {
+    NONE("NONE", "Static"),
+    POP_IN("POP_IN", "Pop In"),
+    FADE_IN_OUT("FADE_IN_OUT", "Fade"),
+    SLIDE_UP("SLIDE_UP", "Slide Up"),
+    PULSE("PULSE", "Pulse"),
+    BOUNCE("BOUNCE", "Bounce")
+}
+
+enum class ChromaKeyColor(val id: String, val label: String, val colorArgb: Int) {
+    NONE("NONE", "Off", 0x00000000),
+    GREEN("GREEN", "Green", 0xFF00FF00.toInt()),
+    BLUE("BLUE", "Blue", 0xFF0055FF.toInt()),
+    BLACK("BLACK", "Black", 0xFF000000.toInt()),
+    WHITE("WHITE", "White", 0xFFFFFFFF.toInt())
+}
+
+enum class PipMaskShape(val id: String, val label: String) {
+    ROUNDED("ROUNDED", "Rounded"),
+    CIRCLE("CIRCLE", "Circle"),
+    RECT("RECT", "Square"),
+    OVAL("OVAL", "Oval"),
+    DIAMOND("DIAMOND", "Diamond")
+}
+
+enum class VoiceFxPreset(
+    val id: String,
+    val label: String,
+    val pitch: Float,
+    val speed: Float
+) {
+    NORMAL("NORMAL", "Normal", 1.0f, 1.0f),
+    CHIPMUNK("CHIPMUNK", "Chipmunk", 1.65f, 1.12f),
+    DEEP("DEEP", "Deep Bass", 0.70f, 0.94f),
+    ROBOT("ROBOT", "Robot", 0.86f, 0.85f),
+    FAST("FAST", "Fast Talk", 1.25f, 1.38f),
+    CINEMA("CINEMA", "Slow Epic", 0.80f, 0.76f)
+}
+
 data class CanvasOverlay(
     val id: String,
     val type: OverlayType,
@@ -440,6 +479,10 @@ data class CanvasOverlay(
     val bitmap: android.graphics.Bitmap? = null,
     val colorArgb: Int = 0xFFFFFFFF.toInt(),
     val captionStyle: CaptionStylePreset = CaptionStylePreset.BOLD_POP,
+    val animation: OverlayAnimation = OverlayAnimation.POP_IN,
+    val chromaKey: ChromaKeyColor = ChromaKeyColor.NONE,
+    val chromaStrength: Float = 0.35f,
+    val maskShape: PipMaskShape = PipMaskShape.ROUNDED,
     val posX: Float = 0.5f, // 0f..1f relative to canvas width
     val posY: Float = 0.5f, // 0f..1f relative to canvas height
     val scale: Float = 1.0f, // 0.4f..2.5f

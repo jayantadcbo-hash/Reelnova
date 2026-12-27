@@ -456,6 +456,19 @@ class MainViewModel(
         pushUndoSnapshot()
         _editorState.update { current -> MultiClipStateHelper.addOverlay(current, overlay) }
     }
+    fun addOverlays(newOverlays: List<CanvasOverlay>) {
+        if (newOverlays.isEmpty()) return
+        pushUndoSnapshot()
+        _editorState.update { current -> MultiClipStateHelper.addOverlays(current, newOverlays) }
+    }
+    fun reverseClips() {
+        pushUndoSnapshot()
+        _editorState.update { current -> MultiClipStateHelper.reverseClips(current) }
+    }
+    fun insertFreezeClip(frameBitmap: android.graphics.Bitmap) {
+        pushUndoSnapshot()
+        _editorState.update { current -> MultiClipStateHelper.insertFreezeClipAfterSelected(current, frameBitmap) }
+    }
     fun selectOverlay(overlayId: String) = _editorState.update { current ->
         current.copy(selectedOverlayId = overlayId)
     }

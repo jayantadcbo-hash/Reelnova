@@ -76,6 +76,8 @@ fun MultiClipTimelineCard(
     onToggleMuteSelected: () -> Unit,
     onDeleteSelected: () -> Unit,
     onUpdateSelectedDurationMs: (Long) -> Unit,
+    onFreezeSelected: () -> Unit = {},
+    onReverseClips: () -> Unit = {},
 ) {
     val selectedIndex = clips.indexOfFirst { it.id == selectedClipId }.takeIf { it >= 0 } ?: 0
     val selectedClip = clips.getOrNull(selectedIndex)
@@ -331,6 +333,24 @@ fun MultiClipTimelineCard(
                             onClick = onDuplicateSelected,
                             testTag = "clip_action_duplicate"
                         )
+                    }
+                    item {
+                        ClipToolChip(
+                            icon = Icons.Rounded.Photo,
+                            label = "Freeze",
+                            onClick = onFreezeSelected,
+                            testTag = "clip_action_freeze"
+                        )
+                    }
+                    if (clips.size > 1) {
+                        item {
+                            ClipToolChip(
+                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                label = "Reverse",
+                                onClick = onReverseClips,
+                                testTag = "clip_action_reverse"
+                            )
+                        }
                     }
                     item {
                         ClipToolChip(

@@ -427,6 +427,18 @@ fun OfflineStudioShell(
                         pushUndo()
                         editorState = MultiClipStateHelper.applyTransitionToAll(editorState, transition, ms)
                     },
+                    onAddOverlays = { list ->
+                        pushUndo()
+                        editorState = MultiClipStateHelper.addOverlays(editorState, list)
+                    },
+                    onFreezeClip = { bmp ->
+                        pushUndo()
+                        editorState = MultiClipStateHelper.insertFreezeClipAfterSelected(editorState, bmp)
+                    },
+                    onReverseClips = {
+                        pushUndo()
+                        editorState = MultiClipStateHelper.reverseClips(editorState)
+                    },
                     onBack = { isEditorOpen = false },
                     initialToolId = editorInitialTool
                 )

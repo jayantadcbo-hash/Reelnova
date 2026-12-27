@@ -391,6 +391,9 @@ private fun AuthenticatedStudioShell(
                     onUpdateSelectedTransition = viewModel::updateSelectedClipTransition,
                     onUpdateTransitionDuration = viewModel::updateSelectedClipTransitionDuration,
                     onApplyTransitionToAll = viewModel::applyTransitionToAll,
+                    onAddOverlays = viewModel::addOverlays,
+                    onFreezeClip = viewModel::insertFreezeClip,
+                    onReverseClips = viewModel::reverseClips,
                     onBack = { isEditorOpen = false },
                     initialToolId = editorInitialTool
                 )

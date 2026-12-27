@@ -573,7 +573,7 @@ fun MeProfileTab(
                         color = TextPrimary
                     )
                     Text(
-                        text = userEmail ?: if (isFirebaseReady) "Signed in" else "Offline Studio • Tap below for Cloud setup",
+                        text = userEmail ?: if (isFirebaseReady) "Signed in" else "Local Studio • All editing & MP4 export ready (Tap for Cloud setup)",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )

@@ -186,7 +186,10 @@ class VoiceoverRecorder(private val context: Context) {
         return recordedFile?.takeIf { it.exists() && it.length() > 0L }
     }
 
-    fun playRecording(onCompleted: () -> Unit): Boolean {
+    fun playRecording(
+        voiceFx: com.example.data.VoiceFxPreset = com.example.data.VoiceFxPreset.NORMAL,
+        onCompleted: () -> Unit
+    ): Boolean {
         val file = recordedFile ?: return false
         if (!file.exists()) return false
         stopPlayback()
@@ -195,6 +198,13 @@ class VoiceoverRecorder(private val context: Context) {
                 setDataSource(file.absolutePath)
                 setOnCompletionListener { onCompleted() }
                 prepare()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && voiceFx != com.example.data.VoiceFxPreset.NORMAL) {
+                    runCatching {
+                        playbackParams = android.media.PlaybackParams()
+                            .setPitch(voiceFx.pitch.coerceIn(0.5f, 2.0f))
+                            .setSpeed(voiceFx.speed.coerceIn(0.5f, 2.0f))
+                    }
+                }
                 start()
             }
             true
@@ -228,10 +238,16 @@ class ScriptTtsPlayer(context: Context) {
         }
     }
 
-    fun speak(text: String, language: AppLanguage) {
+    fun speak(
+        text: String,
+        language: AppLanguage,
+        voiceFx: com.example.data.VoiceFxPreset = com.example.data.VoiceFxPreset.NORMAL
+    ) {
         if (!ready || text.isBlank()) return
         runCatching {
             tts?.language = language.locale
+            tts?.setPitch(voiceFx.pitch.coerceIn(0.5f, 2.0f))
+            tts?.setSpeechRate(voiceFx.speed.coerceIn(0.5f, 2.0f))
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "reelnova_script")
         }
     }

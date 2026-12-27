@@ -126,10 +126,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import com.example.data.CanvasOverlay
 import com.example.data.ClipTransition
+import com.example.data.OverlayAnimation
 import com.example.data.OverlayType
+import com.example.data.VoiceFxPreset
+import com.example.media.ChromaKeyHelper
 import com.example.media.MediaProcessor
 import com.example.media.MusicPreviewPlayer
 import com.example.media.ScriptTtsPlayer
+import com.example.media.SpeechCaptionHelper
 import com.example.media.VideoExportEngine
 import com.example.media.VoiceoverRecorder
 import java.util.UUID
@@ -213,6 +217,9 @@ fun EditorScreen(
     onUpdateSelectedTransition: (ClipTransition) -> Unit = {},
     onUpdateTransitionDuration: (Long) -> Unit = {},
     onApplyTransitionToAll: (ClipTransition, Long) -> Unit = { _, _ -> },
+    onAddOverlays: (List<CanvasOverlay>) -> Unit = { list -> list.forEach(onAddOverlay) },
+    onFreezeClip: (Bitmap) -> Unit = {},
+    onReverseClips: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -275,6 +282,7 @@ fun EditorScreen(
     var playingTrackId by remember { mutableStateOf<String?>(null) }
     var isRecordingVoice by remember { mutableStateOf(false) }
     var isPlayingVoice by remember { mutableStateOf(false) }
+    var selectedVoiceFx by remember { mutableStateOf(VoiceFxPreset.NORMAL) }
     var mp4ProgressPercent by remember { mutableStateOf<Int?>(null) }
     val waveLevels = remember { mutableStateListOf<Float>().apply { repeat(28) { add(0.14f) } } }
 
@@ -306,6 +314,21 @@ fun EditorScreen(
                     )
                     onShowMessage("Added Photo PiP overlay! Drag it on the preview.")
                 }
+            }
+        }
+    }
+
+    val speechCaptionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+            val transcript = matches?.firstOrNull().orEmpty().trim()
+            if (transcript.isNotBlank()) {
+                val timed = SpeechCaptionHelper.buildTimedCaptionOverlays(transcript, state.captionStyle)
+                onAddOverlays(timed)
+                onCaptionChange(transcript)
+                onShowMessage("Added ${timed.size} auto-caption overlay${if (timed.size == 1) "" else "s"}!")
             }
         }
     }
@@ -769,12 +792,36 @@ fun EditorScreen(
                                     }
                                     visibleLayers.forEach { layer ->
                                         val isSelectedLayer = layer.id == state.selectedOverlayId
+                                        val span = (layer.endFraction - layer.startFraction).coerceAtLeast(0.05f)
+                                        val localProg = ((playheadFraction - layer.startFraction) / span).coerceIn(0f, 1f)
+                                        val animScale = when (layer.animation) {
+                                            OverlayAnimation.POP_IN -> {
+                                                val t = (localProg / 0.18f).coerceIn(0f, 1f)
+                                                if (t < 0.7f) (t / 0.7f) * 1.15f else 1.15f - ((t - 0.7f) / 0.3f) * 0.15f
+                                            }
+                                            OverlayAnimation.PULSE -> 1f + sin(currentSec * 5f) * 0.08f
+                                            else -> 1f
+                                        }
+                                        val animAlpha = when (layer.animation) {
+                                            OverlayAnimation.POP_IN -> (localProg / 0.12f).coerceIn(0f, 1f)
+                                            OverlayAnimation.FADE_IN_OUT -> kotlin.math.min(
+                                                (localProg / 0.2f).coerceIn(0f, 1f),
+                                                ((1f - localProg) / 0.2f).coerceIn(0f, 1f)
+                                            )
+                                            OverlayAnimation.SLIDE_UP -> (localProg / 0.22f).coerceIn(0f, 1f)
+                                            else -> 1f
+                                        }
+                                        val animOffsetY = when (layer.animation) {
+                                            OverlayAnimation.SLIDE_UP -> (1f - (localProg / 0.22f).coerceIn(0f, 1f)) * (hPx * 0.08f)
+                                            OverlayAnimation.BOUNCE -> -abs(sin(currentSec * 4.5f)) * (hPx * 0.03f)
+                                            else -> 0f
+                                        }
                                         Box(
                                             modifier = Modifier
                                                 .offset {
                                                     IntOffset(
                                                         x = ((layer.posX - 0.5f) * wPx).roundToInt(),
-                                                        y = ((layer.posY - 0.5f) * hPx).roundToInt()
+                                                        y = (((layer.posY - 0.5f) * hPx) + animOffsetY).roundToInt()
                                                     )
                                                 }
                                                 .align(Alignment.Center)
@@ -800,21 +847,33 @@ fun EditorScreen(
                                                 .clickable { onSelectOverlay(layer.id) }
                                                 .padding(4.dp)
                                                 .graphicsLayer {
-                                                    scaleX = layer.scale
-                                                    scaleY = layer.scale
-                                                    alpha = layer.opacity
+                                                    scaleX = layer.scale * animScale
+                                                    scaleY = layer.scale * animScale
+                                                    alpha = layer.opacity * (if (isPreviewPlaying) animAlpha else 1f)
                                                 }
                                         ) {
                                             when (layer.type) {
                                                 OverlayType.PHOTO_PIP -> {
                                                     if (layer.bitmap != null) {
+                                                        val processedBmp = remember(
+                                                            layer.id,
+                                                            layer.bitmap,
+                                                            layer.chromaKey,
+                                                            (layer.chromaStrength * 100).toInt(),
+                                                            layer.maskShape
+                                                        ) {
+                                                            ChromaKeyHelper.processPipBitmap(
+                                                                source = layer.bitmap,
+                                                                chromaKey = layer.chromaKey,
+                                                                strength = layer.chromaStrength,
+                                                                maskShape = layer.maskShape
+                                                            )
+                                                        }
                                                         Image(
-                                                            bitmap = layer.bitmap.asImageBitmap(),
+                                                            bitmap = processedBmp.asImageBitmap(),
                                                             contentDescription = "Photo overlay",
-                                                            modifier = Modifier
-                                                                .size(84.dp)
-                                                                .clip(RoundedCornerShape(10.dp)),
-                                                            contentScale = ContentScale.Crop
+                                                            modifier = Modifier.size(88.dp),
+                                                            contentScale = ContentScale.Fit
                                                         )
                                                     }
                                                 }
@@ -965,7 +1024,30 @@ fun EditorScreen(
                     onMoveSelectedRight = onMoveSelectedClipRight,
                     onToggleMuteSelected = onToggleMuteSelectedClip,
                     onDeleteSelected = onDeleteSelectedClip,
-                    onUpdateSelectedDurationMs = onUpdateSelectedClipDurationMs
+                    onUpdateSelectedDurationMs = onUpdateSelectedClipDurationMs,
+                    onFreezeSelected = {
+                        scope.launch {
+                            val clipsList = MultiClipStateHelper.effectiveClips(state)
+                            val activeClip = clipsList.firstOrNull { it.id == state.selectedClipId } ?: clipsList.first()
+                            val frozenBmp = if (activeClip.isVideo && activeClip.uri != null) {
+                                val posMs = (activeClip.durationMs * playheadFraction).toLong()
+                                SpeechCaptionHelper.extractFreezeFrame(context, activeClip.uri, posMs)
+                                    ?: state.previewBitmap
+                            } else {
+                                activeClip.thumbnail ?: state.previewBitmap
+                            }
+                            if (frozenBmp != null) {
+                                onFreezeClip(frozenBmp)
+                                onShowMessage("Inserted 2.5s Freeze Frame!")
+                            } else {
+                                onShowMessage("Could not capture freeze frame.")
+                            }
+                        }
+                    },
+                    onReverseClips = {
+                        onReverseClips()
+                        onShowMessage("Reversed clip order!")
+                    }
                 )
             }
 
@@ -1336,6 +1418,28 @@ fun EditorScreen(
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 )
+                                Button(
+                                    onClick = {
+                                        runCatching {
+                                            speechCaptionLauncher.launch(SpeechCaptionHelper.buildSpeechIntent(language))
+                                        }.onFailure {
+                                            onShowMessage("Speech recognition is unavailable on this device.")
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = ElectricCoral,
+                                        contentColor = Color.White
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("auto_captions_mic_btn")
+                                ) {
+                                    Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Auto-Captions (Speak -> Timed Subtitles)", fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
                                 OutlinedTextField(
                                     value = state.caption,
                                     onValueChange = onCaptionChange,
@@ -1551,6 +1655,29 @@ fun EditorScreen(
                                     }
                                 }
 
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = "Voice Changer FX",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = TextSecondary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        items(VoiceFxPreset.entries, key = { it.id }) { fx ->
+                                            FilterChip(
+                                                selected = selectedVoiceFx == fx,
+                                                onClick = { selectedVoiceFx = fx },
+                                                label = { Text(fx.label) },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = ElectricCoral.copy(alpha = 0.2f),
+                                                    selectedLabelColor = TextPrimary
+                                                ),
+                                                modifier = Modifier.testTag("voice_fx_${fx.id}")
+                                            )
+                                        }
+                                    }
+                                }
+
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1609,7 +1736,7 @@ fun EditorScreen(
                                                     voiceRecorder.stopPlayback()
                                                     isPlayingVoice = false
                                                 } else {
-                                                    val ok = voiceRecorder.playRecording { isPlayingVoice = false }
+                                                    val ok = voiceRecorder.playRecording(selectedVoiceFx) { isPlayingVoice = false }
                                                     isPlayingVoice = ok
                                                     if (!ok) onShowMessage("Record a clip in this session to replay.")
                                                 }
@@ -1638,7 +1765,7 @@ fun EditorScreen(
                                 OutlinedButton(
                                     onClick = {
                                         if (state.voiceoverScript.isNotBlank()) {
-                                            ttsPlayer.speak(state.voiceoverScript, language)
+                                            ttsPlayer.speak(state.voiceoverScript, language, selectedVoiceFx)
                                         } else {
                                             onShowMessage("Run AI Auto-Edit or type a script first.")
                                         }
@@ -1651,7 +1778,7 @@ fun EditorScreen(
                                 ) {
                                     Icon(Icons.Rounded.RecordVoiceOver, contentDescription = stringResource(R.string.cd_read_script), modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text(strings.voiceoverReadScript)
+                                    Text("${strings.voiceoverReadScript} (${selectedVoiceFx.label})")
                                 }
                             }
                         }

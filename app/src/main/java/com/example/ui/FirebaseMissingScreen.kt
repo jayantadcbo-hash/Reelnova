@@ -65,14 +65,14 @@ fun FirebaseMissingScreen(
     }
     val stepBody = when (language) {
         AppLanguage.BENGALI ->
-            "1. সবচেয়ে সহজ উপায়: AI Studio-এর Settings মেনু থেকে সরাসরি APK ডাউনলোড করে ব্যবহার করুন বা GitHub Releases-এ আপলোড করুন।\n\n" +
-                "2. GitHub Actions বিল্ডের জন্য: Repo Settings → Secrets → Actions-এ GOOGLE_SERVICES_JSON নামে app/google-services.json ফাইলের কন্টেন্ট যোগ করে আবার build রান করুন।"
+            "1. সবচেয়ে সহজ উপায়: AI Studio-এর Settings মেনু থেকে সরাসরি APK ডাউনলোড করে ইনস্টল করুন (ওখানে Firebase আগে থেকেই সেট করা থাকে)।\n\n" +
+                "2. GitHub Actions বিল্ডে Google Sign-In চালু করতে: GitHub Repo Settings → Secrets → Actions-এ GOOGLE_SERVICES_JSON (app/google-services.json) এবং DEBUG_KEYSTORE_BASE64 যোগ করুন, অথবা Release পেজে দেখানো SHA-1 Firebase Console-এ অ্যাড করুন।"
         AppLanguage.HINDI ->
-            "1. सबसे आसान तरीका: AI Studio के Settings मेनू से सीधा APK डाउनलोड करके उपयोग करें या GitHub Releases में अपलोड करें।\n\n" +
-                "2. GitHub Actions बिल्ड के लिए: Repo Settings → Secrets → Actions में GOOGLE_SERVICES_JSON नाम से app/google-services.json जोड़कर फिर से build चलाएँ।"
+            "1. सबसे आसान तरीका: AI Studio के Settings मेनू से सीधा APK डाउनलोड करके इंस्टॉल करें (वहाँ Firebase पहले से सेट होता है)।\n\n" +
+                "2. GitHub Actions बिल्ड में Google Sign-In के लिए: Repo Settings → Secrets → Actions में GOOGLE_SERVICES_JSON और DEBUG_KEYSTORE_BASE64 जोड़ें, या Release पेज का SHA-1 Firebase Console में जोड़ें।"
         AppLanguage.ENGLISH ->
-            "1. Easiest: Export/download the APK directly from AI Studio's Settings menu and install it (or upload it to GitHub Releases).\n\n" +
-                "2. For GitHub Actions CI builds: Add app/google-services.json as the GOOGLE_SERVICES_JSON repository secret in GitHub and re-run the workflow."
+            "1. Easiest: Download the APK directly from AI Studio's Settings menu (Firebase & Google Sign-In are already bundled there).\n\n" +
+                "2. For GitHub Actions CI builds: Add GOOGLE_SERVICES_JSON (app/google-services.json) and optionally DEBUG_KEYSTORE_BASE64 under Repo Settings → Secrets → Actions, or register the SHA-1 printed on the Release page in Firebase Console."
     }
 
     Box(
@@ -172,9 +172,9 @@ fun FirebaseMissingScreen(
 
                 if (onContinueOffline != null) {
                     val backLabel = when (language) {
-                        AppLanguage.BENGALI -> "অফলাইন স্টুডিওতে ফিরে যান"
-                        AppLanguage.HINDI -> "ऑफ़लाइन स्टूडियो पर वापस जाएँ"
-                        AppLanguage.ENGLISH -> "Back to Offline Studio"
+                        AppLanguage.BENGALI -> "ReelNova স্টুডিওতে ফিরে যান"
+                        AppLanguage.HINDI -> "ReelNova स्टूडियो पर वापस जाएँ"
+                        AppLanguage.ENGLISH -> "Back to ReelNova Studio"
                     }
                     Button(
                         onClick = onContinueOffline,

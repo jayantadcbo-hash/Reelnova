@@ -541,6 +541,8 @@ private class TimedMultiLayerOverlay(
     private var bufferB: Bitmap? = null
     private var useA = true
     private var lastFrameKey: String? = null
+    private val processedPipCache = mutableMapOf<String, Bitmap>()
+    private val ownedPipBitmaps = mutableListOf<Bitmap>()
 
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
         val localMs = (presentationTimeUs / 1_000L).coerceAtLeast(0L)
@@ -565,7 +567,10 @@ private class TimedMultiLayerOverlay(
 
         val quantEnter = (enterFadeAlpha * 20).toInt()
         val quantExit = (exitBlackAlpha * 20).toInt()
-        val frameKey = "${activeOverlays.joinToString(",") { it.id }}|$quantEnter|$quantExit"
+        val animBucket = if (activeOverlays.any { it.animation != com.example.data.OverlayAnimation.NONE }) {
+            (globalMs / 65L).toInt()
+        } else 0
+        val frameKey = "${activeOverlays.joinToString(",") { it.id }}|$quantEnter|$quantExit|$animBucket"
 
         if (frameKey == lastFrameKey) {
             val existing = if (useA) bufferA else bufferB
@@ -597,16 +602,71 @@ private class TimedMultiLayerOverlay(
             canvas.drawRect(0f, outH - barH, outW.toFloat(), outH.toFloat(), barPaint)
         }
 
-        // 2. Render every active multi-layer overlay (Text, Sticker, Photo PiP)
+        // 2. Render every active multi-layer overlay with keyframe animation
         for (layer in activeOverlays) {
+            val span = (layer.endFraction - layer.startFraction).coerceAtLeast(0.05f)
+            val localProg = ((globalFraction - layer.startFraction) / span).coerceIn(0f, 1f)
+            val animScale: Float
+            val animAlpha: Float
+            val animYOffsetPx: Float
+
+            when (layer.animation) {
+                com.example.data.OverlayAnimation.NONE -> {
+                    animScale = 1f; animAlpha = 1f; animYOffsetPx = 0f
+                }
+                com.example.data.OverlayAnimation.POP_IN -> {
+                    val t = (localProg / 0.18f).coerceIn(0f, 1f)
+                    animScale = if (t < 0.7f) (t / 0.7f) * 1.15f else 1.15f - ((t - 0.7f) / 0.3f) * 0.15f
+                    animAlpha = (localProg / 0.12f).coerceIn(0f, 1f)
+                    animYOffsetPx = 0f
+                }
+                com.example.data.OverlayAnimation.FADE_IN_OUT -> {
+                    val fadeIn = (localProg / 0.2f).coerceIn(0f, 1f)
+                    val fadeOut = ((1f - localProg) / 0.2f).coerceIn(0f, 1f)
+                    animScale = 1f
+                    animAlpha = kotlin.math.min(fadeIn, fadeOut)
+                    animYOffsetPx = 0f
+                }
+                com.example.data.OverlayAnimation.SLIDE_UP -> {
+                    val t = (localProg / 0.22f).coerceIn(0f, 1f)
+                    animScale = 1f
+                    animAlpha = t
+                    animYOffsetPx = (1f - t) * (outH * 0.08f)
+                }
+                com.example.data.OverlayAnimation.PULSE -> {
+                    animScale = 1f + sin(globalMs / 220.0).toFloat() * 0.08f
+                    animAlpha = 1f
+                    animYOffsetPx = 0f
+                }
+                com.example.data.OverlayAnimation.BOUNCE -> {
+                    animScale = 1f
+                    animAlpha = 1f
+                    animYOffsetPx = -abs(sin(globalMs / 280.0)).toFloat() * (outH * 0.03f)
+                }
+            }
+
             val cx = layer.posX.coerceIn(0.05f, 0.95f) * outW
-            val cy = layer.posY.coerceIn(0.05f, 0.95f) * outH
-            val alphaInt = (layer.opacity.coerceIn(0.05f, 1f) * 255).toInt()
+            val cy = (layer.posY.coerceIn(0.05f, 0.95f) * outH) + animYOffsetPx
+            val effectiveScale = (layer.scale * animScale).coerceIn(0.2f, 3.0f)
+            val alphaInt = (layer.opacity.coerceIn(0.05f, 1f) * animAlpha * 255).toInt().coerceIn(0, 255)
 
             when (layer.type) {
                 OverlayType.PHOTO_PIP -> {
-                    val pipBmp = layer.bitmap ?: continue
-                    val targetW = (outW * 0.28f * layer.scale.coerceIn(0.35f, 2.5f)).coerceAtLeast(36f)
+                    val pipSource = layer.bitmap ?: continue
+                    val cacheKey = "${layer.id}|${layer.chromaKey.id}|${(layer.chromaStrength * 100).toInt()}|${layer.maskShape.id}"
+                    val pipBmp = processedPipCache.getOrPut(cacheKey) {
+                        val processed = ChromaKeyHelper.processPipBitmap(
+                            source = pipSource,
+                            chromaKey = layer.chromaKey,
+                            strength = layer.chromaStrength,
+                            maskShape = layer.maskShape
+                        )
+                        if (processed !== pipSource) {
+                            ownedPipBitmaps.add(processed)
+                        }
+                        processed
+                    }
+                    val targetW = (outW * 0.28f * effectiveScale).coerceAtLeast(36f)
                     val ratio = pipBmp.height.toFloat() / pipBmp.width.coerceAtLeast(1).toFloat()
                     val targetH = targetW * ratio
                     val rect = RectF(cx - targetW / 2f, cy - targetH / 2f, cx + targetW / 2f, cy + targetH / 2f)
@@ -616,7 +676,7 @@ private class TimedMultiLayerOverlay(
                 OverlayType.STICKER -> {
                     val text = layer.text.ifBlank { "✨" }
                     val isWordBadge = text.length > 2 && text.all { it.code < 128 }
-                    val sizePx = (outW * (if (isWordBadge) 0.052f else 0.11f) * layer.scale.coerceIn(0.4f, 2.5f))
+                    val sizePx = (outW * (if (isWordBadge) 0.052f else 0.11f) * effectiveScale)
                         .coerceIn(24f, 180f)
                     val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         textSize = sizePx
@@ -649,7 +709,7 @@ private class TimedMultiLayerOverlay(
                         text = layer.text.take(60),
                         cx = cx,
                         baselineY = cy,
-                        textSize = (outW * 0.058f * layer.scale.coerceIn(0.4f, 2.4f)).coerceIn(22f, 110f),
+                        textSize = (outW * 0.058f * effectiveScale).coerceIn(22f, 110f),
                         style = layer.captionStyle,
                         baseColorArgb = layer.colorArgb,
                         alphaInt = alphaInt
@@ -761,5 +821,8 @@ private class TimedMultiLayerOverlay(
         runCatching { bufferB?.recycle() }
         bufferA = null
         bufferB = null
+        ownedPipBitmaps.forEach { runCatching { it.recycle() } }
+        ownedPipBitmaps.clear()
+        processedPipCache.clear()
     }
 }

@@ -227,4 +227,46 @@ object MultiClipStateHelper {
         val nextSelected = if (state.selectedOverlayId == overlayId) remaining.lastOrNull()?.id else state.selectedOverlayId
         return state.copy(overlays = remaining, selectedOverlayId = nextSelected)
     }
+
+    fun addOverlays(state: EditorDraftState, newOverlays: List<com.example.data.CanvasOverlay>): EditorDraftState {
+        if (newOverlays.isEmpty()) return state
+        return state.copy(
+            overlays = state.overlays + newOverlays,
+            selectedOverlayId = newOverlays.last().id
+        )
+    }
+
+    fun reverseClips(state: EditorDraftState): EditorDraftState {
+        val list = effectiveClips(state)
+        if (list.size < 2) return state
+        return state.copy(clips = list.reversed())
+    }
+
+    fun insertFreezeClipAfterSelected(state: EditorDraftState, frameBitmap: android.graphics.Bitmap): EditorDraftState {
+        val list = effectiveClips(state).toMutableList()
+        val idx = list.indexOfFirst { it.id == state.selectedClipId }.takeIf { it >= 0 } ?: 0
+        val source = list.getOrNull(idx) ?: return state
+        val freezeClip = TimelineClip(
+            id = UUID.randomUUID().toString(),
+            uri = null,
+            templateResId = null,
+            isVideo = false,
+            thumbnail = frameBitmap,
+            label = "Freeze Frame",
+            durationMs = 2_500L,
+            effectPreset = source.effectPreset,
+            rotationDegrees = source.rotationDegrees,
+            flipHorizontal = source.flipHorizontal
+        )
+        list.add(idx + 1, freezeClip)
+        return state.copy(
+            clips = list,
+            selectedClipId = freezeClip.id,
+            mediaType = "PHOTO",
+            mediaUri = null,
+            previewBitmap = frameBitmap,
+            clipsCount = list.size,
+            durationSec = (list.sumOf { it.trimmedDurationMs } / 1000L).toInt().coerceAtLeast(3)
+        )
+    }
 }
