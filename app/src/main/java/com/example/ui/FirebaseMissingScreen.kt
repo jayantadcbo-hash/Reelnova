@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -43,7 +45,8 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun FirebaseMissingScreen(
     language: AppLanguage,
-    onLanguageSelected: (AppLanguage) -> Unit
+    onLanguageSelected: (AppLanguage) -> Unit,
+    onContinueOffline: (() -> Unit)? = null
 ) {
     val title = when (language) {
         AppLanguage.BENGALI -> "Firebase কনফিগারেশন পাওয়া যায়নি"
@@ -166,6 +169,28 @@ fun FirebaseMissingScreen(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
+
+                if (onContinueOffline != null) {
+                    val backLabel = when (language) {
+                        AppLanguage.BENGALI -> "অফলাইন স্টুডিওতে ফিরে যান"
+                        AppLanguage.HINDI -> "ऑफ़लाइन स्टूडियो पर वापस जाएँ"
+                        AppLanguage.ENGLISH -> "Back to Offline Studio"
+                    }
+                    Button(
+                        onClick = onContinueOffline,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ElectricCoral,
+                            contentColor = TextPrimary
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("back_to_offline_studio_btn")
+                    ) {
+                        Text(backLabel, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
         }
     }

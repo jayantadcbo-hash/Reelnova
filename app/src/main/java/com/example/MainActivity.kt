@@ -71,9 +71,9 @@ import com.example.ui.AnalyticsScreen
 import com.example.ui.AssistantScreen
 import com.example.ui.AuthScreen
 import com.example.ui.EditorScreen
-import com.example.ui.FirebaseMissingScreen
 import com.example.ui.HomeScreen
 import com.example.ui.MainViewModel
+import com.example.ui.OfflineStudioShell
 import com.example.ui.SettingsBottomSheet
 import com.example.ui.theme.ElectricCoral
 import com.example.ui.theme.ObsidianBg
@@ -131,11 +131,10 @@ private fun ReelNovaAppRoot() {
         FirebaseApp.getApps(context).isNotEmpty()
     }
     if (!isFirebaseReady) {
-        FirebaseMissingScreen(
+        OfflineStudioShell(
             language = preAuthLang,
-            onLanguageSelected = { lang ->
-                scope.launch { preferencesStore.setLanguage(lang) }
-            }
+            defaultQuality = preAuthQuality,
+            preferencesStore = preferencesStore
         )
         return
     }
