@@ -192,15 +192,35 @@ fun OfflineStudioShell(
     ) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
-                val keyframe = MediaProcessor.loadPreviewBitmap(context, uri, isVideo = true)
-                editorState = editorState.copy(
-                    mediaType = "VIDEO",
-                    mediaUri = uri,
-                    templateResId = null,
-                    previewBitmap = keyframe,
-                    lastExportedUri = null,
-                    aiErrorMessage = null
+                val clips = MultiClipStateHelper.loadClipsFromUris(
+                    context = context,
+                    uris = listOf(uri),
+                    defaultPreset = editorState.effectPreset
                 )
+                editorState = MultiClipStateHelper.addClips(
+                    editorState.copy(lastExportedUri = null, aiErrorMessage = null),
+                    clips
+                )
+                isEditorOpen = true
+            }
+        }
+    }
+
+    val multiClipPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                val loaded = MultiClipStateHelper.loadClipsFromUris(
+                    context = context,
+                    uris = uris,
+                    defaultPreset = editorState.effectPreset
+                )
+                editorState = MultiClipStateHelper.addClips(
+                    editorState.copy(lastExportedUri = null),
+                    loaded
+                )
+                showMessage("Added ${loaded.size} clip${if (loaded.size == 1) "" else "s"} to timeline!")
                 isEditorOpen = true
             }
         }
@@ -256,13 +276,14 @@ fun OfflineStudioShell(
                     onAiAutoEdit = { editorState = editorState.copy(aiErrorMessage = cloudRequiredMessage) },
                     onClearAiError = { editorState = editorState.copy(aiErrorMessage = null) },
                     onSelectPreset = { preset ->
-                        editorState = editorState.copy(
+                        val updated = editorState.copy(
                             effectPreset = preset,
                             brightness = preset.defaultBrightness,
                             contrast = preset.defaultContrast,
                             saturation = preset.defaultSaturation,
                             vignette = preset.defaultVignette
                         )
+                        editorState = MultiClipStateHelper.syncSelectedClip(updated) { it.copy(effectPreset = preset) }
                     },
                     onTitleChange = { editorState = editorState.copy(title = it) },
                     onGoalChange = { editorState = editorState.copy(goalPrompt = it) },
@@ -299,6 +320,9 @@ fun OfflineStudioShell(
                     onSaveToCloud = { showMessage(cloudRequiredMessage) },
                     onSetExporting = { editorState = editorState.copy(isExporting = it) },
                     onSetLastExportedUri = { editorState = editorState.copy(lastExportedUri = it) },
+                    onSetLastExportedMedia = { uri, mime ->
+                        editorState = editorState.copy(lastExportedUri = uri, lastExportedMimeType = mime)
+                    },
                     onRecordShare = { platform ->
                         editorState = editorState.copy(
                             sharedPlatforms = (editorState.sharedPlatforms + platform).distinct(),
@@ -309,27 +333,50 @@ fun OfflineStudioShell(
                     onShowMessage = ::showMessage,
                     onSelectAspectRatio = { editorState = editorState.copy(aspectRatio = it) },
                     onSelectMotionEffect = { editorState = editorState.copy(motionEffect = it) },
-                    onSpeedChange = { editorState = editorState.copy(speed = it.coerceIn(0.5f, 2.0f)) },
+                    onSpeedChange = { spd ->
+                        val clamped = spd.coerceIn(0.5f, 2.0f)
+                        editorState = MultiClipStateHelper.syncSelectedClip(editorState.copy(speed = clamped)) {
+                            it.copy(speed = clamped)
+                        }
+                    },
                     onTrimChange = { s, e ->
                         val start = s.coerceIn(0f, 0.85f)
                         val end = e.coerceIn((start + 0.1f).coerceAtMost(1f), 1f)
-                        editorState = editorState.copy(trimStartFraction = start, trimEndFraction = end)
+                        editorState = MultiClipStateHelper.syncSelectedClip(
+                            editorState.copy(trimStartFraction = start, trimEndFraction = end)
+                        ) { it.copy(trimStartFraction = start, trimEndFraction = end) }
                     },
                     onRotate90 = {
-                        editorState = editorState.copy(rotationDegrees = (editorState.rotationDegrees + 90f) % 360f)
+                        val next = (editorState.rotationDegrees + 90f) % 360f
+                        editorState = MultiClipStateHelper.syncSelectedClip(editorState.copy(rotationDegrees = next)) {
+                            it.copy(rotationDegrees = next)
+                        }
                     },
                     onToggleFlip = {
-                        editorState = editorState.copy(flipHorizontal = !editorState.flipHorizontal)
+                        val next = !editorState.flipHorizontal
+                        editorState = MultiClipStateHelper.syncSelectedClip(editorState.copy(flipHorizontal = next)) {
+                            it.copy(flipHorizontal = next)
+                        }
                     },
                     onFilmGrainChange = { editorState = editorState.copy(filmGrain = it.coerceIn(0f, 1f)) },
                     onToggleLetterbox = {
                         editorState = editorState.copy(letterboxEnabled = !editorState.letterboxEnabled)
                     },
-                    onBeatSplit = {
-                        val next = if (editorState.clipsCount >= 12) 4 else editorState.clipsCount + 1
-                        editorState = editorState.copy(clipsCount = next)
-                    },
+                    onBeatSplit = { editorState = MultiClipStateHelper.splitSelected(editorState) },
                     onSelectCaptionStyle = { editorState = editorState.copy(captionStyle = it) },
+                    onAddMultipleClips = {
+                        multiClipPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                    },
+                    onSelectClip = { id -> editorState = MultiClipStateHelper.selectClip(editorState, id) },
+                    onSplitSelectedClip = { editorState = MultiClipStateHelper.splitSelected(editorState) },
+                    onDuplicateSelectedClip = { editorState = MultiClipStateHelper.duplicateSelected(editorState) },
+                    onMoveSelectedClipLeft = { editorState = MultiClipStateHelper.moveSelected(editorState, -1) },
+                    onMoveSelectedClipRight = { editorState = MultiClipStateHelper.moveSelected(editorState, +1) },
+                    onToggleMuteSelectedClip = { editorState = MultiClipStateHelper.toggleMuteSelected(editorState) },
+                    onDeleteSelectedClip = { editorState = MultiClipStateHelper.deleteSelected(editorState) },
+                    onUpdateSelectedClipDurationMs = { ms ->
+                        editorState = MultiClipStateHelper.updateSelectedDurationMs(editorState, ms)
+                    },
                     onBack = { isEditorOpen = false },
                     initialToolId = editorInitialTool
                 )
@@ -424,7 +471,7 @@ fun OfflineStudioShell(
                     ReelNovaHomeTab.EDIT -> EditHomeTab(
                         language = language,
                         onNewVideo = {
-                            videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                            multiClipPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                         },
                         onEditPhoto = {
                             photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))

@@ -418,3 +418,27 @@ data class AiAutoEditPlan(
     val voiceoverScript: String,
     val aiSummary: String
 )
+
+data class TimelineClip(
+    val id: String,
+    val uri: android.net.Uri? = null,
+    @DrawableRes val templateResId: Int? = null,
+    val isVideo: Boolean = false,
+    val thumbnail: android.graphics.Bitmap? = null,
+    val label: String = "Clip",
+    val durationMs: Long = 3_000L,
+    val trimStartFraction: Float = 0f,
+    val trimEndFraction: Float = 1f,
+    val speed: Float = 1.0f,
+    val rotationDegrees: Float = 0f,
+    val flipHorizontal: Boolean = false,
+    val muteAudio: Boolean = false,
+    val effectPreset: EffectPreset = EffectPreset.ORIGINAL,
+    val textOverlay: String = ""
+) {
+    val trimmedDurationMs: Long
+        get() {
+            val span = (trimEndFraction - trimStartFraction).coerceIn(0.1f, 1f)
+            return ((durationMs * span) / speed.coerceIn(0.5f, 2.0f)).toLong().coerceAtLeast(500L)
+        }
+}

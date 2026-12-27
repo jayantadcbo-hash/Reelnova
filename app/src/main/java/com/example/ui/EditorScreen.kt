@@ -116,9 +116,11 @@ import com.example.data.EffectPreset
 import com.example.data.MotionEffect
 import com.example.data.SocialPlatform
 import com.example.data.TRENDING_TRACKS
+import androidx.compose.material.icons.rounded.Movie
 import com.example.media.MediaProcessor
 import com.example.media.MusicPreviewPlayer
 import com.example.media.ScriptTtsPlayer
+import com.example.media.VideoExportEngine
 import com.example.media.VoiceoverRecorder
 import com.example.ui.theme.CyberMint
 import com.example.ui.theme.ElectricCoral
@@ -180,6 +182,16 @@ fun EditorScreen(
     onSelectCaptionStyle: (CaptionStylePreset) -> Unit = {},
     onBack: (() -> Unit)? = null,
     initialToolId: String? = null,
+    onAddMultipleClips: () -> Unit = {},
+    onSelectClip: (String) -> Unit = {},
+    onSplitSelectedClip: () -> Unit = {},
+    onDuplicateSelectedClip: () -> Unit = {},
+    onMoveSelectedClipLeft: () -> Unit = {},
+    onMoveSelectedClipRight: () -> Unit = {},
+    onToggleMuteSelectedClip: () -> Unit = {},
+    onDeleteSelectedClip: () -> Unit = {},
+    onUpdateSelectedClipDurationMs: (Long) -> Unit = {},
+    onSetLastExportedMedia: (android.net.Uri?, String) -> Unit = { uri, _ -> onSetLastExportedUri(uri) },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -242,6 +254,7 @@ fun EditorScreen(
     var playingTrackId by remember { mutableStateOf<String?>(null) }
     var isRecordingVoice by remember { mutableStateOf(false) }
     var isPlayingVoice by remember { mutableStateOf(false) }
+    var mp4ProgressPercent by remember { mutableStateOf<Int?>(null) }
     val waveLevels = remember { mutableStateListOf<Float>().apply { repeat(28) { add(0.14f) } } }
 
     DisposableEffect(Unit) {
@@ -249,6 +262,7 @@ fun EditorScreen(
             musicPlayer.stop()
             voiceRecorder.release()
             ttsPlayer.release()
+            VideoExportEngine.cancelActiveExport()
         }
     }
 
@@ -329,7 +343,7 @@ fun EditorScreen(
             )
             onSetExporting(false)
             result.onSuccess { uri ->
-                onSetLastExportedUri(uri)
+                onSetLastExportedMedia(uri, "image/jpeg")
                 onSaveToCloud()
                 onShowMessage(strings.savedToGallery)
                 onComplete(if (state.mediaType == "VIDEO" && state.mediaUri != null) state.mediaUri else uri)
@@ -337,6 +351,61 @@ fun EditorScreen(
                 onShowMessage(err.localizedMessage ?: "Export failed.")
             }
         }
+    }
+
+    fun exportMultiClipVideo() {
+        val exportClips = MultiClipStateHelper.effectiveClips(state)
+        if (exportClips.isEmpty()) {
+            onShowMessage("Add at least one photo or video clip first.")
+            return
+        }
+        scope.launch {
+            mp4ProgressPercent = 1
+            onSetExporting(true)
+            VideoExportEngine.exportMultiClipMp4(
+                context = context,
+                clips = exportClips,
+                aspectRatio = state.aspectRatio,
+                motionEffect = state.motionEffect,
+                globalBrightness = state.brightness,
+                globalContrast = state.contrast,
+                globalSaturation = state.saturation,
+                globalCaption = if (state.overlayCaptionEnabled) state.caption else "",
+                captionStyle = state.captionStyle,
+                letterboxEnabled = state.letterboxEnabled,
+                quality = state.exportQuality,
+                title = state.title,
+                customAudioUri = state.customAudioUri,
+                bpm = activeTrack.bpm,
+                onProgress = { pct -> mp4ProgressPercent = pct },
+                onSuccess = { mp4Uri ->
+                    mp4ProgressPercent = null
+                    onSetExporting(false)
+                    onSetLastExportedMedia(mp4Uri, "video/mp4")
+                    onSaveToCloud()
+                    onShowMessage("MP4 video saved to Movies/ReelNova!")
+                },
+                onError = { errMsg ->
+                    mp4ProgressPercent = null
+                    onSetExporting(false)
+                    onShowMessage(errMsg)
+                }
+            )
+        }
+    }
+
+    val activeProgress = mp4ProgressPercent
+    if (activeProgress != null) {
+        VideoExportProgressDialog(
+            progressPercent = activeProgress,
+            clipsCount = MultiClipStateHelper.effectiveClips(state).size,
+            onCancel = {
+                VideoExportEngine.cancelActiveExport()
+                mp4ProgressPercent = null
+                onSetExporting(false)
+                onShowMessage("Video export canceled.")
+            }
+        )
     }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -712,7 +781,24 @@ fun EditorScreen(
                 }
             }
 
-            // Interactive CapCut Multi-Track Timeline
+            // Multi-Clip Filmstrip Timeline + Per-Clip Controls
+            item {
+                MultiClipTimelineCard(
+                    clips = MultiClipStateHelper.effectiveClips(state),
+                    selectedClipId = state.selectedClipId,
+                    onSelectClip = onSelectClip,
+                    onAddClips = onAddMultipleClips,
+                    onSplitSelected = onSplitSelectedClip,
+                    onDuplicateSelected = onDuplicateSelectedClip,
+                    onMoveSelectedLeft = onMoveSelectedClipLeft,
+                    onMoveSelectedRight = onMoveSelectedClipRight,
+                    onToggleMuteSelected = onToggleMuteSelectedClip,
+                    onDeleteSelected = onDeleteSelectedClip,
+                    onUpdateSelectedDurationMs = onUpdateSelectedClipDurationMs
+                )
+            }
+
+            // Interactive Multi-Track Beat Timeline
             item {
                 CapCutTimeline(
                     state = state,
@@ -727,7 +813,7 @@ fun EditorScreen(
                     onCycleSpeed = { onSpeedChange(nextSpeedStep(state.speed)) },
                     onRotate90 = onRotate90,
                     onToggleFlip = onToggleFlip,
-                    onBeatSplit = onBeatSplit,
+                    onBeatSplit = onSplitSelectedClip,
                     onToggleLetterbox = onToggleLetterbox
                 )
             }
@@ -796,8 +882,33 @@ fun EditorScreen(
                                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                             }
                             Spacer(Modifier.width(6.dp))
-                            Text(if (state.isExporting) "…" else state.exportQuality)
+                            Text(if (state.isExporting) "…" else "Photo")
                         }
+                    }
+
+                    // Primary Real Multi-Clip MP4 Video Export CTA
+                    Button(
+                        onClick = { exportMultiClipVideo() },
+                        enabled = !state.isExporting,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF11141A),
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("export_mp4_button")
+                    ) {
+                        Icon(Icons.Rounded.Movie, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        val clipCount = MultiClipStateHelper.effectiveClips(state).size
+                        Text(
+                            text = if (clipCount > 1) "Export Multi-Clip Video (MP4 • $clipCount clips)" else "Export Video (MP4)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
                     }
 
                     AnimatedVisibility(visible = state.aiErrorMessage != null) {
@@ -1356,16 +1467,28 @@ fun EditorScreen(
                             SocialPlatform.entries.forEach { platform ->
                                 Surface(
                                     onClick = {
-                                        val shareMime = if (state.mediaType == "VIDEO" && state.mediaUri != null) "video/*" else "image/jpeg"
-                                        exportMedia { shareUri ->
+                                        val existingExport = state.lastExportedUri
+                                        if (existingExport != null && state.lastExportedMimeType == "video/mp4") {
                                             MediaProcessor.shareToPlatform(
                                                 context = context,
                                                 platform = platform,
-                                                mediaUri = shareUri,
-                                                mimeType = shareMime,
+                                                mediaUri = existingExport,
+                                                mimeType = "video/mp4",
                                                 captionAndHashtags = state.captionWithTags()
                                             )
                                             onRecordShare(platform.displayName)
+                                        } else {
+                                            val shareMime = if (state.mediaType == "VIDEO" && state.mediaUri != null) "video/*" else "image/jpeg"
+                                            exportMedia { shareUri ->
+                                                MediaProcessor.shareToPlatform(
+                                                    context = context,
+                                                    platform = platform,
+                                                    mediaUri = shareUri,
+                                                    mimeType = shareMime,
+                                                    captionAndHashtags = state.captionWithTags()
+                                                )
+                                                onRecordShare(platform.displayName)
+                                            }
                                         }
                                     },
                                     shape = RoundedCornerShape(14.dp),

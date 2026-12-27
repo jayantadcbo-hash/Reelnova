@@ -18,6 +18,7 @@ import com.example.data.ReelNovaRepository
 import com.example.data.STUDIO_TEMPLATES
 import com.example.data.StudioTemplate
 import com.example.data.TRENDING_TRACKS
+import com.example.data.TimelineClip
 import com.example.data.UserProfile
 import com.example.media.MediaProcessor
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -92,7 +93,10 @@ data class EditorDraftState(
     val aiErrorMessage: String? = null,
     val isExporting: Boolean = false,
     val lastExportedUri: Uri? = null,
+    val lastExportedMimeType: String = "image/jpeg",
     val isSavingCloud: Boolean = false,
+    val clips: List<TimelineClip> = emptyList(),
+    val selectedClipId: String? = null,
 ) {
     fun captionWithTags(): String = buildString {
         if (caption.isNotBlank()) append(caption.trim())
@@ -323,14 +327,15 @@ class MainViewModel(
     }
 
     fun applyEffectPreset(preset: EffectPreset) {
-        _editorState.update {
-            it.copy(
+        _editorState.update { current ->
+            val updated = current.copy(
                 effectPreset = preset,
                 brightness = preset.defaultBrightness,
                 contrast = preset.defaultContrast,
                 saturation = preset.defaultSaturation,
                 vignette = preset.defaultVignette
             )
+            MultiClipStateHelper.syncSelectedClip(updated) { it.copy(effectPreset = preset) }
         }
     }
 
@@ -345,19 +350,56 @@ class MainViewModel(
     fun updateCaptionStyle(style: CaptionStylePreset) = _editorState.update { it.copy(captionStyle = style) }
     fun updateAspectRatio(ratio: AspectRatioPreset) = _editorState.update { it.copy(aspectRatio = ratio) }
     fun updateMotionEffect(effect: MotionEffect) = _editorState.update { it.copy(motionEffect = effect) }
-    fun updateSpeed(speed: Float) = _editorState.update { it.copy(speed = speed.coerceIn(0.5f, 2.0f)) }
-    fun updateTrimRange(start: Float, end: Float) = _editorState.update {
+    fun updateSpeed(speed: Float) = _editorState.update { current ->
+        val clamped = speed.coerceIn(0.5f, 2.0f)
+        MultiClipStateHelper.syncSelectedClip(current.copy(speed = clamped)) { it.copy(speed = clamped) }
+    }
+    fun updateTrimRange(start: Float, end: Float) = _editorState.update { current ->
         val s = start.coerceIn(0f, 0.85f)
         val e = end.coerceIn((s + 0.1f).coerceAtMost(1f), 1f)
-        it.copy(trimStartFraction = s, trimEndFraction = e)
+        MultiClipStateHelper.syncSelectedClip(current.copy(trimStartFraction = s, trimEndFraction = e)) {
+            it.copy(trimStartFraction = s, trimEndFraction = e)
+        }
     }
-    fun rotateBy90() = _editorState.update { it.copy(rotationDegrees = (it.rotationDegrees + 90f) % 360f) }
-    fun toggleFlipHorizontal() = _editorState.update { it.copy(flipHorizontal = !it.flipHorizontal) }
+    fun rotateBy90() = _editorState.update { current ->
+        val next = (current.rotationDegrees + 90f) % 360f
+        MultiClipStateHelper.syncSelectedClip(current.copy(rotationDegrees = next)) { it.copy(rotationDegrees = next) }
+    }
+    fun toggleFlipHorizontal() = _editorState.update { current ->
+        val next = !current.flipHorizontal
+        MultiClipStateHelper.syncSelectedClip(current.copy(flipHorizontal = next)) { it.copy(flipHorizontal = next) }
+    }
     fun updateFilmGrain(grain: Float) = _editorState.update { it.copy(filmGrain = grain.coerceIn(0f, 1f)) }
     fun toggleLetterbox() = _editorState.update { it.copy(letterboxEnabled = !it.letterboxEnabled) }
-    fun bumpBeatSplit() = _editorState.update {
-        val next = if (it.clipsCount >= 12) 4 else it.clipsCount + 1
-        it.copy(clipsCount = next)
+    fun bumpBeatSplit() = _editorState.update { current ->
+        MultiClipStateHelper.splitSelected(current)
+    }
+    fun addClips(newClips: List<TimelineClip>) = _editorState.update { current ->
+        MultiClipStateHelper.addClips(current, newClips)
+    }
+    fun selectClip(clipId: String) = _editorState.update { current ->
+        MultiClipStateHelper.selectClip(current, clipId)
+    }
+    fun splitSelectedClip() = _editorState.update { current ->
+        MultiClipStateHelper.splitSelected(current)
+    }
+    fun duplicateSelectedClip() = _editorState.update { current ->
+        MultiClipStateHelper.duplicateSelected(current)
+    }
+    fun moveSelectedClipLeft() = _editorState.update { current ->
+        MultiClipStateHelper.moveSelected(current, -1)
+    }
+    fun moveSelectedClipRight() = _editorState.update { current ->
+        MultiClipStateHelper.moveSelected(current, +1)
+    }
+    fun toggleMuteSelectedClip() = _editorState.update { current ->
+        MultiClipStateHelper.toggleMuteSelected(current)
+    }
+    fun deleteSelectedClip() = _editorState.update { current ->
+        MultiClipStateHelper.deleteSelected(current)
+    }
+    fun updateSelectedClipDurationMs(durationMs: Long) = _editorState.update { current ->
+        MultiClipStateHelper.updateSelectedDurationMs(current, durationMs)
     }
     fun updateHashtagsFromRaw(raw: String) {
         val parsed = raw.split(Regex("[\\s,]+"))
@@ -508,8 +550,8 @@ class MainViewModel(
         _editorState.update { it.copy(isExporting = exporting) }
     }
 
-    fun setLastExportedUri(uri: Uri?) {
-        _editorState.update { it.copy(lastExportedUri = uri) }
+    fun setLastExportedUri(uri: Uri?, mimeType: String = "image/jpeg") {
+        _editorState.update { it.copy(lastExportedUri = uri, lastExportedMimeType = mimeType) }
     }
 
     fun recordShare(platformName: String) {

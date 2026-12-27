@@ -63,6 +63,7 @@ import com.example.data.StudioTemplate
 import com.example.media.MediaProcessor
 import com.example.ui.AiLabTab
 import com.example.ui.AnalyticsScreen
+import com.example.ui.MultiClipStateHelper
 import com.example.ui.AuthScreen
 import com.example.ui.EditHomeTab
 import com.example.ui.EditorScreen
@@ -235,8 +236,29 @@ private fun AuthenticatedStudioShell(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val keyframe = MediaProcessor.loadPreviewBitmap(context, uri, isVideo = true)
-                viewModel.openMediaInEditor(uri, isVideo = true, bitmap = keyframe)
+                val loaded = MultiClipStateHelper.loadClipsFromUris(
+                    context = context,
+                    uris = listOf(uri),
+                    defaultPreset = editorState.effectPreset
+                )
+                viewModel.addClips(loaded)
+                isEditorOpen = true
+            }
+        }
+    }
+
+    val multiClipPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                val loaded = MultiClipStateHelper.loadClipsFromUris(
+                    context = context,
+                    uris = uris,
+                    defaultPreset = editorState.effectPreset
+                )
+                viewModel.addClips(loaded)
+                viewModel.emitMessage("Added ${loaded.size} clip${if (loaded.size == 1) "" else "s"} to timeline!")
                 isEditorOpen = true
             }
         }
@@ -335,6 +357,7 @@ private fun AuthenticatedStudioShell(
                     onSaveToCloud = { viewModel.saveEditorProjectToCloud() },
                     onSetExporting = viewModel::setExporting,
                     onSetLastExportedUri = viewModel::setLastExportedUri,
+                    onSetLastExportedMedia = viewModel::setLastExportedUri,
                     onRecordShare = viewModel::recordShare,
                     onShowMessage = viewModel::emitMessage,
                     onSelectAspectRatio = viewModel::updateAspectRatio,
@@ -347,6 +370,17 @@ private fun AuthenticatedStudioShell(
                     onToggleLetterbox = viewModel::toggleLetterbox,
                     onBeatSplit = viewModel::bumpBeatSplit,
                     onSelectCaptionStyle = viewModel::updateCaptionStyle,
+                    onAddMultipleClips = {
+                        multiClipPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                    },
+                    onSelectClip = viewModel::selectClip,
+                    onSplitSelectedClip = viewModel::splitSelectedClip,
+                    onDuplicateSelectedClip = viewModel::duplicateSelectedClip,
+                    onMoveSelectedClipLeft = viewModel::moveSelectedClipLeft,
+                    onMoveSelectedClipRight = viewModel::moveSelectedClipRight,
+                    onToggleMuteSelectedClip = viewModel::toggleMuteSelectedClip,
+                    onDeleteSelectedClip = viewModel::deleteSelectedClip,
+                    onUpdateSelectedClipDurationMs = viewModel::updateSelectedClipDurationMs,
                     onBack = { isEditorOpen = false },
                     initialToolId = editorInitialTool
                 )
@@ -441,7 +475,7 @@ private fun AuthenticatedStudioShell(
                     ReelNovaHomeTab.EDIT -> EditHomeTab(
                         language = language,
                         onNewVideo = {
-                            videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                            multiClipPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                         },
                         onEditPhoto = {
                             photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
