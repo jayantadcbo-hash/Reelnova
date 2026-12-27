@@ -3,41 +3,34 @@ package com.example.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
-private val ReelNovaColorScheme = darkColorScheme(
+private val ReelNovaColorScheme = lightColorScheme(
     primary = ElectricCoral,
-    onPrimary = TextPrimary,
-    primaryContainer = ElectricCoralSoft,
-    onPrimaryContainer = ElectricCoral,
+    onPrimary = OnAccentText,
+    primaryContainer = StudioSurfaceHigh,
+    onPrimaryContainer = TextPrimary,
     secondary = StudioViolet,
-    onSecondary = TextPrimary,
-    secondaryContainer = StudioVioletSoft,
-    onSecondaryContainer = StudioViolet,
+    onSecondary = OnAccentText,
+    secondaryContainer = StudioSurface,
+    onSecondaryContainer = TextPrimary,
     tertiary = CyberMint,
-    onTertiary = TextOnAccent,
-    tertiaryContainer = CyberMintSoft,
-    onTertiaryContainer = CyberMint,
+    onTertiary = OnAccentText,
     background = ObsidianBg,
     onBackground = TextPrimary,
     surface = StudioSurface,
     onSurface = TextPrimary,
     surfaceVariant = StudioSurfaceHigh,
     onSurfaceVariant = TextSecondary,
-    surfaceContainerLowest = ObsidianBg,
-    surfaceContainerLow = StudioSurface,
-    surfaceContainer = StudioSurfaceContainer,
-    surfaceContainerHigh = StudioSurfaceHigh,
-    surfaceContainerHighest = StudioSurfaceHighest,
     outline = StudioOutline,
     outlineVariant = StudioOutlineSubtle,
-    error = StudioRoseError,
-    onError = TextOnAccent,
+    error = StudioError,
+    onError = OnAccentText,
 )
 
-val AppShapes = Shapes(
+private val ReelNovaShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
@@ -46,13 +39,11 @@ val AppShapes = Shapes(
 )
 
 @Composable
-fun ReelNovaTheme(
-    content: @Composable () -> Unit
-) {
+fun ReelNovaTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = ReelNovaColorScheme,
         typography = AppTypography,
-        shapes = AppShapes,
-        content = content
+        shapes = ReelNovaShapes,
+        content = content,
     )
 }

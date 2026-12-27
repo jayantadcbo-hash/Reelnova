@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -14,10 +15,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoFixHigh
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -37,36 +45,41 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.AppLanguage
 import com.example.core.PreferencesStore
-import com.example.core.stringsFor
 import com.example.data.CreativeProject
 import com.example.data.STUDIO_TEMPLATES
+import com.example.data.StudioTemplate
 import com.example.data.TRENDING_TRACKS
 import com.example.media.MediaProcessor
-import com.example.ui.theme.ElectricCoral
 import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.StudioSurface
+import com.example.ui.theme.StudioOutlineSubtle
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import kotlinx.coroutines.launch
 
-private enum class OfflineTab(
+enum class ReelNovaHomeTab(
+    val label: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 ) {
-    STUDIO(Icons.Rounded.Home, Icons.Outlined.Home),
-    CREATE(Icons.Rounded.AutoFixHigh, Icons.Outlined.AutoFixHigh),
+    EDIT("Edit", Icons.Rounded.ContentCut, Icons.Outlined.ContentCut),
+    TEMPLATES("Templates", Icons.Rounded.VideoLibrary, Icons.Outlined.VideoLibrary),
+    AI_LAB("AI Lab", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome),
+    PROJECTS("Projects", Icons.Rounded.Folder, Icons.Outlined.Folder),
+    ME("Me", Icons.Rounded.Person, Icons.Outlined.Person),
 }
 
 /**
- * Full local ReelNova editing studio used when a build does not bundle google-services.json.
- * Provides real local photo/video editing, color grading, audio/voiceover tools, TTS, gallery
- * export, and one-tap social sharing without calling uninitialized Firebase services or faking AI.
+ * Complete 5-tab ReelNova Studio shell for builds without google-services.json.
+ * Mirrors the exact Edit / Templates / AI Lab / Projects / Me experience with real local editing,
+ * animated templates, multi-track timeline, voiceover, TTS, export, and social sharing.
  */
 @Composable
 fun OfflineStudioShell(
@@ -76,11 +89,12 @@ fun OfflineStudioShell(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val strings = stringsFor(language)
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var currentTab by remember { mutableStateOf(OfflineTab.STUDIO) }
-    var showSettings by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf(ReelNovaHomeTab.EDIT) }
+    var isEditorOpen by remember { mutableStateOf(false) }
+    var editorInitialTool by remember { mutableStateOf<String?>(null) }
+    var previewTemplate by remember { mutableStateOf<StudioTemplate?>(null) }
     var showCloudInfo by remember { mutableStateOf(false) }
 
     var editorState by remember {
@@ -95,11 +109,11 @@ fun OfflineStudioShell(
     val cloudRequiredMessage = remember(language) {
         when (language) {
             AppLanguage.BENGALI ->
-                "এই বিল্ডে Firebase (google-services.json) নেই। লোকাল এডিটিং, ভয়েসওভার, এক্সপোর্ট ও শেয়ার কাজ করছে; AI এবং Cloud Sync-এর জন্য AI Studio APK ব্যবহার করুন।"
+                "এই বিল্ডে google-services.json নেই। সব লোকাল এডিটিং, টেমপ্লেট, ভয়েসওভার, এক্সপোর্ট ও শেয়ার কাজ করছে; AI এবং Cloud Sync-এর জন্য AI Studio APK ব্যবহার করুন।"
             AppLanguage.HINDI ->
-                "इस बिल्ड में Firebase (google-services.json) नहीं है। लोकल एडिटिंग, वॉयसओवर, एक्सपोर्ट और शेयर काम कर रहे हैं; AI और Cloud Sync के लिए AI Studio APK का उपयोग करें।"
+                "इस बिल्ड में google-services.json नहीं है। सभी लोकल एडिटिंग, टेम्पलेट, एक्सपोर्ट और शेयर काम कर रहे हैं; AI और Cloud Sync के लिए AI Studio APK का उपयोग करें।"
             AppLanguage.ENGLISH ->
-                "Firebase (google-services.json) is not bundled in this build. Local editing, voiceover, export & sharing work; use the AI Studio APK for Cloud AI & Sync."
+                "google-services.json is not bundled in this build. Local editing, templates, export & sharing work; use the AI Studio APK for Cloud AI & Sync."
         }
     }
 
@@ -107,7 +121,42 @@ fun OfflineStudioShell(
         scope.launch { snackbarHostState.showSnackbar(message) }
     }
 
-    // Load default template artwork once so Editor always opens with live grading preview
+    fun loadTemplateIntoEditor(tpl: StudioTemplate, toolId: String? = null) {
+        scope.launch {
+            val bmp = MediaProcessor.loadDrawableBitmap(context, tpl.imageRes, 1080)
+            val preset = tpl.preset
+            val track = TRENDING_TRACKS.firstOrNull { it.id == tpl.trackId } ?: TRENDING_TRACKS.first()
+            editorState = EditorDraftState(
+                title = tpl.title,
+                mediaType = "PHOTO",
+                templateResId = tpl.imageRes,
+                previewBitmap = bmp,
+                effectPreset = preset,
+                brightness = preset.defaultBrightness,
+                contrast = preset.defaultContrast,
+                saturation = preset.defaultSaturation,
+                vignette = preset.defaultVignette,
+                aspectRatio = tpl.aspectRatio,
+                motionEffect = tpl.motionEffect,
+                speed = tpl.speed,
+                durationSec = tpl.durationSec,
+                clipsCount = tpl.clipsCount,
+                filmGrain = tpl.filmGrain,
+                letterboxEnabled = tpl.letterbox,
+                captionStyle = tpl.captionStyle,
+                overlayCaptionEnabled = tpl.defaultCaption.isNotBlank(),
+                caption = tpl.defaultCaption,
+                exportQuality = defaultQuality,
+                musicTrackId = track.id,
+                musicTrackName = track.title,
+                musicVibe = track.vibe
+            )
+            editorInitialTool = toolId
+            previewTemplate = null
+            isEditorOpen = true
+        }
+    }
+
     LaunchedEffect(Unit) {
         val defaultBmp = MediaProcessor.loadDrawableBitmap(
             context,
@@ -133,7 +182,7 @@ fun OfflineStudioShell(
                     lastExportedUri = null,
                     aiErrorMessage = null
                 )
-                currentTab = OfflineTab.CREATE
+                isEditorOpen = true
             }
         }
     }
@@ -152,7 +201,7 @@ fun OfflineStudioShell(
                     lastExportedUri = null,
                     aiErrorMessage = null
                 )
-                currentTab = OfflineTab.CREATE
+                isEditorOpen = true
             }
         }
     }
@@ -161,21 +210,136 @@ fun OfflineStudioShell(
         BackHandler { showCloudInfo = false }
         FirebaseMissingScreen(
             language = language,
-            onLanguageSelected = { lang ->
-                scope.launch { preferencesStore.setLanguage(lang) }
-            },
+            onLanguageSelected = { lang -> scope.launch { preferencesStore.setLanguage(lang) } },
             onContinueOffline = { showCloudInfo = false }
         )
         return
     }
 
-    if (currentTab != OfflineTab.STUDIO) {
-        BackHandler { currentTab = OfflineTab.STUDIO }
+    val activePreview = previewTemplate
+    if (activePreview != null) {
+        TemplatePreviewOverlay(
+            template = activePreview,
+            onDismiss = { previewTemplate = null },
+            onUseTemplate = { loadTemplateIntoEditor(it) },
+            onShareTemplate = {
+                MediaProcessor.shareToPlatform(
+                    context = context,
+                    platform = null,
+                    mediaUri = null,
+                    mimeType = "text/plain",
+                    captionAndHashtags = "Check out the '${it.title}' template on ReelNova!"
+                )
+            }
+        )
+        return
     }
 
-    fun tabLabel(tab: OfflineTab): String = when (tab) {
-        OfflineTab.STUDIO -> strings.navStudio
-        OfflineTab.CREATE -> strings.navCreate
+    if (isEditorOpen) {
+        BackHandler { isEditorOpen = false }
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = ObsidianBg,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { pad ->
+            Box(modifier = Modifier.fillMaxSize().padding(pad)) {
+                EditorScreen(
+                    state = editorState,
+                    language = language,
+                    onPickPhoto = {
+                        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    onPickVideo = {
+                        videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                    },
+                    onAiAutoEdit = { editorState = editorState.copy(aiErrorMessage = cloudRequiredMessage) },
+                    onClearAiError = { editorState = editorState.copy(aiErrorMessage = null) },
+                    onSelectPreset = { preset ->
+                        editorState = editorState.copy(
+                            effectPreset = preset,
+                            brightness = preset.defaultBrightness,
+                            contrast = preset.defaultContrast,
+                            saturation = preset.defaultSaturation,
+                            vignette = preset.defaultVignette
+                        )
+                    },
+                    onTitleChange = { editorState = editorState.copy(title = it) },
+                    onGoalChange = { editorState = editorState.copy(goalPrompt = it) },
+                    onBrightnessChange = { editorState = editorState.copy(brightness = it) },
+                    onContrastChange = { editorState = editorState.copy(contrast = it) },
+                    onSaturationChange = { editorState = editorState.copy(saturation = it) },
+                    onVignetteChange = { editorState = editorState.copy(vignette = it) },
+                    onOverlayCaptionToggle = { editorState = editorState.copy(overlayCaptionEnabled = it) },
+                    onCaptionChange = { editorState = editorState.copy(caption = it) },
+                    onHashtagsRawChange = { raw ->
+                        val tags = raw.split(Regex("[\\s,]+"))
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .map { if (it.startsWith("#")) it else "#$it" }
+                            .distinct()
+                            .take(15)
+                        editorState = editorState.copy(hashtags = tags)
+                    },
+                    onSelectTrack = { id, title, vibe ->
+                        editorState = editorState.copy(
+                            musicTrackId = id,
+                            musicTrackName = title,
+                            musicVibe = vibe,
+                            customAudioUri = null,
+                            customAudioName = ""
+                        )
+                    },
+                    onSelectCustomAudio = { uri, name ->
+                        editorState = editorState.copy(customAudioUri = uri, customAudioName = name)
+                    },
+                    onVoiceoverScriptChange = { editorState = editorState.copy(voiceoverScript = it) },
+                    onVoiceoverRecorded = { editorState = editorState.copy(hasVoiceover = it) },
+                    onExportQualityChange = { editorState = editorState.copy(exportQuality = it) },
+                    onSaveToCloud = { showMessage(cloudRequiredMessage) },
+                    onSetExporting = { editorState = editorState.copy(isExporting = it) },
+                    onSetLastExportedUri = { editorState = editorState.copy(lastExportedUri = it) },
+                    onRecordShare = { platform ->
+                        editorState = editorState.copy(
+                            sharedPlatforms = (editorState.sharedPlatforms + platform).distinct(),
+                            sharesCount = editorState.sharesCount + 1L,
+                            status = "SHARED"
+                        )
+                    },
+                    onShowMessage = ::showMessage,
+                    onSelectAspectRatio = { editorState = editorState.copy(aspectRatio = it) },
+                    onSelectMotionEffect = { editorState = editorState.copy(motionEffect = it) },
+                    onSpeedChange = { editorState = editorState.copy(speed = it.coerceIn(0.5f, 2.0f)) },
+                    onTrimChange = { s, e ->
+                        val start = s.coerceIn(0f, 0.85f)
+                        val end = e.coerceIn((start + 0.1f).coerceAtMost(1f), 1f)
+                        editorState = editorState.copy(trimStartFraction = start, trimEndFraction = end)
+                    },
+                    onRotate90 = {
+                        editorState = editorState.copy(rotationDegrees = (editorState.rotationDegrees + 90f) % 360f)
+                    },
+                    onToggleFlip = {
+                        editorState = editorState.copy(flipHorizontal = !editorState.flipHorizontal)
+                    },
+                    onFilmGrainChange = { editorState = editorState.copy(filmGrain = it.coerceIn(0f, 1f)) },
+                    onToggleLetterbox = {
+                        editorState = editorState.copy(letterboxEnabled = !editorState.letterboxEnabled)
+                    },
+                    onBeatSplit = {
+                        val next = if (editorState.clipsCount >= 12) 4 else editorState.clipsCount + 1
+                        editorState = editorState.copy(clipsCount = next)
+                    },
+                    onSelectCaptionStyle = { editorState = editorState.copy(captionStyle = it) },
+                    onBack = { isEditorOpen = false },
+                    initialToolId = editorInitialTool
+                )
+            }
+        }
+        return
+    }
+
+    if (activeTab != ReelNovaHomeTab.EDIT) {
+        BackHandler { activeTab = ReelNovaHomeTab.EDIT }
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -188,37 +352,42 @@ fun OfflineStudioShell(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 if (!useRail) {
-                    NavigationBar(
-                        containerColor = StudioSurface,
-                        windowInsets = WindowInsets.navigationBars
-                    ) {
-                        OfflineTab.entries.forEach { tab ->
-                            val selected = currentTab == tab
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { currentTab = tab },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tabLabel(tab)
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = tabLabel(tab),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        maxLines = 1
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = ElectricCoral,
-                                    selectedTextColor = TextPrimary,
-                                    indicatorColor = ElectricCoral.copy(alpha = 0.16f),
-                                    unselectedIconColor = TextMuted,
-                                    unselectedTextColor = TextMuted
-                                ),
-                                modifier = Modifier.testTag("offline_nav_${tab.name.lowercase()}")
-                            )
+                    androidx.compose.foundation.layout.Column {
+                        HorizontalDivider(color = StudioOutlineSubtle, thickness = 1.dp)
+                        NavigationBar(
+                            containerColor = Color.White,
+                            tonalElevation = 0.dp,
+                            windowInsets = WindowInsets.navigationBars
+                        ) {
+                            ReelNovaHomeTab.entries.forEach { tab ->
+                                val selected = activeTab == tab
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { activeTab = tab },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = tab.label
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = tab.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = TextPrimary,
+                                        selectedTextColor = TextPrimary,
+                                        indicatorColor = Color.Transparent,
+                                        unselectedIconColor = TextMuted,
+                                        unselectedTextColor = TextMuted
+                                    ),
+                                    modifier = Modifier.testTag("nav_${tab.name.lowercase()}")
+                                )
+                            }
                         }
                     }
                 }
@@ -231,212 +400,101 @@ fun OfflineStudioShell(
             ) {
                 if (useRail) {
                     NavigationRail(
-                        containerColor = StudioSurface,
+                        containerColor = Color.White,
                         modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
                     ) {
-                        OfflineTab.entries.forEach { tab ->
-                            val selected = currentTab == tab
+                        ReelNovaHomeTab.entries.forEach { tab ->
+                            val selected = activeTab == tab
                             NavigationRailItem(
                                 selected = selected,
-                                onClick = { currentTab = tab },
+                                onClick = { activeTab = tab },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tabLabel(tab)
+                                        contentDescription = tab.label
                                     )
                                 },
-                                label = { Text(tabLabel(tab)) },
-                                modifier = Modifier.testTag("offline_rail_${tab.name.lowercase()}")
+                                label = { Text(tab.label) }
                             )
                         }
                     }
                 }
 
-                when (currentTab) {
-                    OfflineTab.STUDIO -> HomeScreen(
-                        userName = "Creator",
+                when (activeTab) {
+                    ReelNovaHomeTab.EDIT -> EditHomeTab(
                         language = language,
-                        isOnline = false,
-                        projectsState = StreamUiState.Success(emptyList<CreativeProject>()),
-                        onPickPhoto = {
-                            photoPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
+                        onNewVideo = {
+                            videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                         },
-                        onPickVideo = {
-                            videoPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                            )
+                        onEditPhoto = {
+                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         },
-                        onSelectTemplate = { tpl ->
-                            scope.launch {
-                                val bmp = MediaProcessor.loadDrawableBitmap(context, tpl.imageRes, 1080)
-                                val preset = tpl.preset
-                                val track = TRENDING_TRACKS.firstOrNull { it.id == tpl.trackId } ?: TRENDING_TRACKS.first()
-                                editorState = EditorDraftState(
-                                    title = tpl.title,
-                                    mediaType = "PHOTO",
-                                    templateResId = tpl.imageRes,
-                                    previewBitmap = bmp,
-                                    effectPreset = preset,
-                                    brightness = preset.defaultBrightness,
-                                    contrast = preset.defaultContrast,
-                                    saturation = preset.defaultSaturation,
-                                    vignette = preset.defaultVignette,
-                                    aspectRatio = tpl.aspectRatio,
-                                    motionEffect = tpl.motionEffect,
-                                    speed = tpl.speed,
-                                    durationSec = tpl.durationSec,
-                                    clipsCount = tpl.clipsCount,
-                                    filmGrain = tpl.filmGrain,
-                                    letterboxEnabled = tpl.letterbox,
-                                    captionStyle = tpl.captionStyle,
-                                    overlayCaptionEnabled = tpl.defaultCaption.isNotBlank(),
-                                    caption = tpl.defaultCaption,
-                                    exportQuality = defaultQuality,
-                                    musicTrackId = track.id,
-                                    musicTrackName = track.title,
-                                    musicVibe = track.vibe
-                                )
-                                currentTab = OfflineTab.CREATE
+                        onOpenTool = { toolId ->
+                            if (toolId.startsWith("tpl:")) {
+                                val id = toolId.removePrefix("tpl:")
+                                val tpl = STUDIO_TEMPLATES.firstOrNull { it.id == id } ?: STUDIO_TEMPLATES.first()
+                                previewTemplate = tpl
+                            } else {
+                                editorInitialTool = toolId
+                                isEditorOpen = true
                             }
                         },
-                        onOpenProject = { showCloudInfo = true },
-                        onOpenSettings = { showSettings = true },
-                        onCycleLanguage = {
-                            val entries = AppLanguage.entries
-                            val next = entries[(entries.indexOf(language) + 1) % entries.size]
-                            scope.launch { preferencesStore.setLanguage(next) }
-                        }
+                        onOpenTemplates = { activeTab = ReelNovaHomeTab.TEMPLATES },
+                        onOpenAiLab = { activeTab = ReelNovaHomeTab.AI_LAB },
+                        onOpenSearch = { activeTab = ReelNovaHomeTab.TEMPLATES }
                     )
 
-                    OfflineTab.CREATE -> EditorScreen(
-                        state = editorState,
+                    ReelNovaHomeTab.TEMPLATES -> TemplatesFeedTab(
+                        onPreviewTemplate = { previewTemplate = it },
+                        onAutoCut = { loadTemplateIntoEditor(STUDIO_TEMPLATES.first(), "autocut") }
+                    )
+
+                    ReelNovaHomeTab.AI_LAB -> AiLabTab(
+                        isFirebaseReady = false,
                         language = language,
-                        onPickPhoto = {
-                            photoPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        onPickVideo = {
-                            videoPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                            )
-                        },
-                        onAiAutoEdit = {
-                            editorState = editorState.copy(aiErrorMessage = cloudRequiredMessage)
-                        },
-                        onClearAiError = {
-                            editorState = editorState.copy(aiErrorMessage = null)
-                        },
-                        onSelectPreset = { preset ->
-                            editorState = editorState.copy(
-                                effectPreset = preset,
-                                brightness = preset.defaultBrightness,
-                                contrast = preset.defaultContrast,
-                                saturation = preset.defaultSaturation,
-                                vignette = preset.defaultVignette
-                            )
-                        },
-                        onTitleChange = { editorState = editorState.copy(title = it) },
-                        onGoalChange = { editorState = editorState.copy(goalPrompt = it) },
-                        onBrightnessChange = { editorState = editorState.copy(brightness = it) },
-                        onContrastChange = { editorState = editorState.copy(contrast = it) },
-                        onSaturationChange = { editorState = editorState.copy(saturation = it) },
-                        onVignetteChange = { editorState = editorState.copy(vignette = it) },
-                        onOverlayCaptionToggle = { editorState = editorState.copy(overlayCaptionEnabled = it) },
-                        onCaptionChange = { editorState = editorState.copy(caption = it) },
-                        onHashtagsRawChange = { raw ->
-                            val tags = raw.split(Regex("[\\s,]+"))
-                                .map { it.trim() }
-                                .filter { it.isNotEmpty() }
-                                .map { if (it.startsWith("#")) it else "#$it" }
-                                .distinct()
-                                .take(15)
-                            editorState = editorState.copy(hashtags = tags)
-                        },
-                        onSelectTrack = { id, title, vibe ->
-                            editorState = editorState.copy(
-                                musicTrackId = id,
-                                musicTrackName = title,
-                                musicVibe = vibe,
-                                customAudioUri = null,
-                                customAudioName = ""
-                            )
-                        },
-                        onSelectCustomAudio = { uri, name ->
-                            editorState = editorState.copy(
-                                customAudioUri = uri,
-                                customAudioName = name
-                            )
-                        },
-                        onVoiceoverScriptChange = { editorState = editorState.copy(voiceoverScript = it) },
-                        onVoiceoverRecorded = { editorState = editorState.copy(hasVoiceover = it) },
-                        onExportQualityChange = { editorState = editorState.copy(exportQuality = it) },
-                        onSaveToCloud = { showMessage(cloudRequiredMessage) },
-                        onSetExporting = { editorState = editorState.copy(isExporting = it) },
-                        onSetLastExportedUri = { editorState = editorState.copy(lastExportedUri = it) },
-                        onRecordShare = { platform ->
-                            val updated = (editorState.sharedPlatforms + platform).distinct()
-                            editorState = editorState.copy(
-                                sharedPlatforms = updated,
-                                sharesCount = editorState.sharesCount + 1L,
-                                status = "SHARED"
-                            )
-                        },
+                        messagesState = StreamUiState.Success(emptyList()),
+                        streamingReply = null,
+                        isBusy = false,
+                        errorMessage = null,
+                        onSendMessage = {},
+                        onClearChat = {},
+                        onClearError = {},
                         onShowMessage = ::showMessage,
-                        onSelectAspectRatio = { editorState = editorState.copy(aspectRatio = it) },
-                        onSelectMotionEffect = { editorState = editorState.copy(motionEffect = it) },
-                        onSpeedChange = { editorState = editorState.copy(speed = it.coerceIn(0.5f, 2.0f)) },
-                        onTrimChange = { s, e ->
-                            val start = s.coerceIn(0f, 0.85f)
-                            val end = e.coerceIn((start + 0.1f).coerceAtMost(1f), 1f)
-                            editorState = editorState.copy(trimStartFraction = start, trimEndFraction = end)
+                        onQuickPhotoEdit = {
+                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         },
-                        onRotate90 = {
-                            editorState = editorState.copy(rotationDegrees = (editorState.rotationDegrees + 90f) % 360f)
+                        onQuickAutoCut = { loadTemplateIntoEditor(STUDIO_TEMPLATES.first(), "autocut") },
+                        onOpenCloudSetup = { showCloudInfo = true }
+                    )
+
+                    ReelNovaHomeTab.PROJECTS -> ProjectsTab(
+                        projectsState = StreamUiState.Success(emptyList<CreativeProject>()),
+                        isFirebaseReady = false,
+                        onCreateNew = {
+                            editorInitialTool = "motion"
+                            isEditorOpen = true
                         },
-                        onToggleFlip = {
-                            editorState = editorState.copy(flipHorizontal = !editorState.flipHorizontal)
+                        onOpenProject = { showCloudInfo = true },
+                        onOpenCloudSetup = { showCloudInfo = true }
+                    )
+
+                    ReelNovaHomeTab.ME -> MeProfileTab(
+                        userName = "ReelNova Creator",
+                        userEmail = null,
+                        isFirebaseReady = false,
+                        language = language,
+                        defaultQuality = defaultQuality,
+                        onSelectLanguage = { lang -> scope.launch { preferencesStore.setLanguage(lang) } },
+                        onSelectQuality = { q ->
+                            scope.launch { preferencesStore.setExportQuality(q) }
+                            editorState = editorState.copy(exportQuality = q)
                         },
-                        onFilmGrainChange = { editorState = editorState.copy(filmGrain = it.coerceIn(0f, 1f)) },
-                        onToggleLetterbox = {
-                            editorState = editorState.copy(letterboxEnabled = !editorState.letterboxEnabled)
-                        },
-                        onBeatSplit = {
-                            val next = if (editorState.clipsCount >= 12) 4 else editorState.clipsCount + 1
-                            editorState = editorState.copy(clipsCount = next)
-                        },
-                        onSelectCaptionStyle = { editorState = editorState.copy(captionStyle = it) }
+                        onOpenAnalytics = {},
+                        onOpenEditor = { isEditorOpen = true },
+                        onOpenCloudSetupOrSignOut = { showCloudInfo = true }
                     )
                 }
             }
         }
-    }
-
-    if (showSettings) {
-        SettingsBottomSheet(
-            userName = "Offline Studio",
-            userEmail = when (language) {
-                AppLanguage.BENGALI -> "Cloud AI / Sync-এর জন্য Firebase সেটআপ দরকার"
-                AppLanguage.HINDI -> "Cloud AI / Sync के लिए Firebase सेटअप आवश्यक"
-                AppLanguage.ENGLISH -> "Tap below for Cloud AI & Sync setup"
-            },
-            isOnline = false,
-            language = language,
-            defaultExportQuality = defaultQuality,
-            onSelectLanguage = { lang ->
-                scope.launch { preferencesStore.setLanguage(lang) }
-            },
-            onSelectQuality = { quality ->
-                scope.launch { preferencesStore.setExportQuality(quality) }
-                editorState = editorState.copy(exportQuality = quality)
-            },
-            onSignOut = {
-                showSettings = false
-                showCloudInfo = true
-            },
-            onDismiss = { showSettings = false }
-        )
     }
 }

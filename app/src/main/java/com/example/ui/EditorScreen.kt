@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudUpload
@@ -177,12 +178,25 @@ fun EditorScreen(
     onToggleLetterbox: () -> Unit = {},
     onBeatSplit: () -> Unit = {},
     onSelectCaptionStyle: (CaptionStylePreset) -> Unit = {},
+    onBack: (() -> Unit)? = null,
+    initialToolId: String? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val strings = stringsFor(language)
 
-    var activeTab by remember { mutableStateOf(EditorToolTab.FX) }
+    var activeTab by remember(initialToolId) {
+        mutableStateOf(
+            when (initialToolId) {
+                "speed", "autocut", "enhance" -> EditorToolTab.EDIT
+                "filters", "retouch" -> EditorToolTab.EFFECTS
+                "captions" -> EditorToolTab.CAPTION
+                "audio" -> EditorToolTab.MUSIC
+                "voice" -> EditorToolTab.VOICE
+                else -> EditorToolTab.FX
+            }
+        )
+    }
     var hashtagsInput by remember(state.hashtags) {
         mutableStateOf(state.hashtags.joinToString(" "))
     }
@@ -340,9 +354,15 @@ fun EditorScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack, modifier = Modifier.testTag("editor_back_btn")) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                        }
+                    }
                     Text(
                         text = state.title,
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
                         color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -540,12 +560,12 @@ fun EditorScreen(
                                             CaptionStylePreset.CINEMATIC_BOX -> {
                                                 Surface(
                                                     shape = RoundedCornerShape(10.dp),
-                                                    color = ObsidianBg.copy(alpha = 0.76f)
+                                                    color = Color.Black.copy(alpha = 0.72f)
                                                 ) {
                                                     Text(
                                                         text = capText,
                                                         style = MaterialTheme.typography.titleMedium,
-                                                        color = TextPrimary,
+                                                        color = Color.White,
                                                         textAlign = TextAlign.Center,
                                                         maxLines = 2,
                                                         overflow = TextOverflow.Ellipsis,
@@ -631,7 +651,7 @@ fun EditorScreen(
                                     Text(
                                         text = "${state.aspectRatio.label} • ${state.exportQuality}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = TextPrimary,
+                                        color = Color.White,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
@@ -660,7 +680,7 @@ fun EditorScreen(
                                         Icon(
                                             imageVector = if (showVideoPlayer) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
                                             contentDescription = stringResource(R.string.cd_play_pause),
-                                            tint = TextPrimary
+                                            tint = Color.White
                                         )
                                     }
                                 }
@@ -742,7 +762,7 @@ fun EditorScreen(
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = ElectricCoral,
-                                contentColor = TextPrimary
+                                contentColor = Color.White
                             ),
                             modifier = Modifier
                                 .weight(1f)

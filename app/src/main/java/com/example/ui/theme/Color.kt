@@ -2,34 +2,34 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// ReelNova Obsidian Studio Palette
-val ObsidianBg = Color(0xFF0B0B10)
-val StudioSurface = Color(0xFF14141E)
-val StudioSurfaceContainer = Color(0xFF191926)
-val StudioSurfaceHigh = Color(0xFF212132)
-val StudioSurfaceHighest = Color(0xFF2A2A40)
-val StudioOutline = Color(0xFF393954)
-val StudioOutlineSubtle = Color(0xFF28283D)
+// Clean Light Studio palette with electric cyan primary (ReelNova signature)
+val ObsidianBg = Color(0xFFFFFFFF)            // Main crisp white canvas
+val StudioSurface = Color(0xFFF3F6FA)         // Soft cool card surface
+val StudioSurfaceHigh = Color(0xFFE7EFF6)     // Elevated ice-blue chip/pill surface
+val StudioOutline = Color(0xFFD5E0EC)
+val StudioOutlineSubtle = Color(0xFFE4ECF3)
 
-// Signature Accents
-val ElectricCoral = Color(0xFFFF4D79)
-val ElectricCoralSoft = Color(0xFF3A1624)
-val StudioViolet = Color(0xFF7C5CFF)
-val StudioVioletSoft = Color(0xFF221A44)
-val CyberMint = Color(0xFF00E5B8)
-val CyberMintSoft = Color(0xFF0B352D)
-val StudioAmber = Color(0xFFFFB74D)
-val StudioAmberSoft = Color(0xFF3B2810)
-val StudioRoseError = Color(0xFFFF6B81)
+// Primary Accents (ReelNova Cyan-Teal + Deep Sky)
+val ElectricCoral = Color(0xFF00B8CC)         // Primary cyan-teal action pill (Create / Use template)
+val ElectricCoralDim = Color(0xFF008FA0)
+val StudioCyanBright = Color(0xFF17D4E5)
+val HeroBlueStart = Color(0xFF0A4D9C)
+val HeroBlueMid = Color(0xFF1976C8)
+val HeroBlueEnd = Color(0xFF56C1E6)
 
-// Content / Text
-val TextPrimary = Color(0xFFF5F5FA)
-val TextSecondary = Color(0xFFB3B3CB)
-val TextMuted = Color(0xFF7B7B99)
-val TextOnAccent = Color(0xFF0B0B10)
+val StudioViolet = Color(0xFF5B5FEF)
+val CyberMint = Color(0xFF00A884)
+val StudioAmber = Color(0xFFE59500)
+val StudioError = Color(0xFFD93025)
 
-// Social Platform Brand Accents
+// High-contrast ink tokens for light theme
+val TextPrimary = Color(0xFF11141A)
+val TextSecondary = Color(0xFF4F5969)
+val TextMuted = Color(0xFF7C8798)
+val OnAccentText = Color(0xFFFFFFFF)
+
+// Social platform accents
 val InstagramPink = Color(0xFFE1306C)
-val TikTokCyan = Color(0xFF25F4EE)
+val TikTokCyan = Color(0xFF00A8B5)
 val FacebookBlue = Color(0xFF1877F2)
 val YouTubeRed = Color(0xFFFF0033)

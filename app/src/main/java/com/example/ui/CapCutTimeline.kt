@@ -120,7 +120,7 @@ fun CapCutTimeline(
                             Icon(
                                 imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = if (isPlaying) "Pause preview" else "Play preview",
-                                tint = TextPrimary,
+                                tint = Color.White,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -156,12 +156,12 @@ fun CapCutTimeline(
                 }
             }
 
-            // Multi-Track Scrubbable Timeline Canvas
+            // Multi-Track Scrubbable Timeline Canvas (pro dark deck inside crisp light card)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(ObsidianBg)
+                    .background(Color(0xFF141820))
                     .padding(horizontal = 8.dp, vertical = 8.dp)
             ) {
                 Canvas(
